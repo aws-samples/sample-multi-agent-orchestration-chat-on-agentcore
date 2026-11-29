@@ -82,6 +82,9 @@ locked each other out of a conversation, whichever side touched it first.
   the display marker (`activeTurnStartedAt`).
 - The first human turn on each existing conversation after the deploy starts
   a new microVM; its history and files are unaffected.
+- `packages/agent/src/tests/runtime-session-pinning.integration.test.ts` checks the
+  platform behaviour this relies on, and the decisions above, against a deployed
+  V2 Runtime. It runs manually (it starts microVMs), not in CI.
 - Rollout order: the container must ship before callers send suffixed ids. The
   current container treats a 34-char id as sessionless. CloudFormation updates
   the Runtime before the Lambdas and the frontend that reference its ARN.

@@ -7,6 +7,7 @@ export default {
   transform: { '^.+\\.tsx?$': ['ts-jest', { useESM: true }] },
   testMatch: [
     '**/tests/developer-auth-identity.integration.test.ts',
+    '**/tests/runtime-session-pinning.integration.test.ts',
     '**/__tests__/qwen3-model.integration.test.ts',
     '**/__tests__/openai-model.integration.test.ts',
     '**/__tests__/gpt6-converse.integration.test.ts',
