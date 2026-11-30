@@ -103,6 +103,9 @@ const KNOWN_CONTENT_BLOCK_TYPES: ReadonlySet<string> = new Set([
   'audioBlock',
   'documentBlock',
   'citationsBlock',
+  'injectedBlock',
+  'summaryBlock',
+  'unknownBlock',
 ]);
 
 function isKnownContentBlockType(type: string): boolean {
