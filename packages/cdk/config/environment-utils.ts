@@ -60,6 +60,254 @@ export function deriveBedrockIamResources(
 }
 
 /**
+ * Default Bedrock models. Mirrors BEDROCK_MODEL_DEFINITIONS in
+ * packages/libs/core/src/bedrock-models.ts (id, name, provider, region,
+ * endpoint, same order) — enforced by bedrock-models-parity.test.ts.
+ *
+ * Not generated from @moca/core because that package is ESM-only and CDK runs
+ * as CommonJS under ts-node (require() of it fails with TS1479 /
+ * ERR_PACKAGE_PATH_NOT_EXPORTED). `region` and `endpoint` drive the IAM
+ * resources in deriveBedrockIamResources(), so drift means AccessDenied at
+ * invocation time.
+ */
+export const DEFAULT_BEDROCK_MODELS: BedrockModelConfig[] = [
+  {
+    // Default model. No account-level prerequisites, no region pin required.
+    id: 'global.anthropic.claude-opus-5',
+    name: 'Claude Opus 5',
+    provider: 'Anthropic',
+  },
+  {
+    // Opt-in; confirm model-specific retention/access prerequisites before use.
+    id: 'global.anthropic.claude-opus-5-5',
+    name: 'Claude Opus 5.5',
+    provider: 'Anthropic',
+  },
+  {
+    id: 'global.anthropic.claude-opus-4-8',
+    name: 'Claude Opus 4.8',
+    provider: 'Anthropic',
+  },
+  {
+    // Covered Model: requires Bedrock Data Retention mode `aws_review` in the
+    // deployment region, same as Fable 5.1. No region pin in this OSS default
+    // (invoked in the deploy region); see the Fable 5.1 note below for how to
+    // pin one per environment.
+    id: 'global.anthropic.claude-fable-5-2',
+    name: 'Claude Fable 5.2',
+    provider: 'Anthropic',
+  },
+  {
+    // Covered Model: requires Bedrock Data Retention mode `aws_review` in the
+    // deployment region (NOT provider_data_share — Fable 5.1 does not require
+    // sharing with the model provider). See the registry note in
+    // packages/libs/core/src/bedrock-models.ts and the README. No region pin
+    // in this OSS default: Fable 5.1 is invoked in the deploy region, so
+    // deriveBedrockIamResources() scopes its inference-profile IAM ARN to the
+    // deploy region. If your deploy region cannot enable aws_review, pin it to
+    // a region that has it by overriding bedrockModels (with a `region`) for
+    // your environment in environments.ts — and mirror that region in
+    // BEDROCK_MODEL_DEFINITIONS so the agent invokes there too.
+    id: 'global.anthropic.claude-fable-5-1',
+    name: 'Claude Fable 5.1',
+    provider: 'Anthropic',
+  },
+  {
+    // Requires Bedrock Data Retention mode `provider_data_share` in the
+    // deployment region — see the registry note in
+    // packages/libs/core/src/bedrock-models.ts and the README. No region pin
+    // in this OSS default: Fable 5 is invoked in the deploy region, so
+    // deriveBedrockIamResources() scopes its inference-profile IAM ARN to the
+    // deploy region. If your deploy region cannot enable provider_data_share,
+    // pin Fable 5 to a region that has it by overriding bedrockModels (with a
+    // `region`) for your environment in environments.ts — and mirror that
+    // region in BEDROCK_MODEL_DEFINITIONS so the agent invokes there too.
+    id: 'global.anthropic.claude-fable-5',
+    name: 'Claude Fable 5',
+    provider: 'Anthropic',
+  },
+  {
+    id: 'global.anthropic.claude-opus-4-7',
+    name: 'Claude Opus 4.7',
+    provider: 'Anthropic',
+  },
+  {
+    id: 'global.anthropic.claude-opus-4-6-v1',
+    name: 'Claude Opus 4.6',
+    provider: 'Anthropic',
+  },
+  {
+    // Thinking is on by default; `off` maps to `between_tools`. See the
+    // registry note in packages/libs/core/src/bedrock-models.ts.
+    id: 'global.anthropic.claude-sonnet-5-5',
+    name: 'Claude Sonnet 5.5',
+    provider: 'Anthropic',
+  },
+  {
+    id: 'global.anthropic.claude-sonnet-5',
+    name: 'Claude Sonnet 5',
+    provider: 'Anthropic',
+  },
+  {
+    id: 'global.anthropic.claude-sonnet-4-6',
+    name: 'Claude Sonnet 4.6',
+    provider: 'Anthropic',
+  },
+  {
+    // Thinking is on by default; `off` maps to `disabled`. For JP data
+    // residency override with `jp.anthropic.claude-haiku-5-5`. See the
+    // registry note in packages/libs/core/src/bedrock-models.ts.
+    id: 'global.anthropic.claude-haiku-5-5',
+    name: 'Claude Haiku 5.5',
+    provider: 'Anthropic',
+  },
+  {
+    id: 'global.amazon.nova-2-lite-v1:0',
+    name: 'Nova Lite 2',
+    provider: 'Amazon',
+  },
+  {
+    // Global CRIS only; ACTIVE in ap-northeast-1, so no region pin.
+    id: 'global.amazon.ergo-1.0',
+    name: 'Amazon Ergo 1.0',
+    provider: 'Amazon',
+  },
+  {
+    // In-Region only, bare id (no -v1:0 suffix): no inference-profile ARN, so
+    // the region pin does not change IAM; it is kept for parity with core.
+    id: 'qwen.qwen3-coder-next',
+    name: 'Qwen3 Coder Next',
+    provider: 'Qwen',
+    region: 'us-east-1',
+  },
+  {
+    // OpenAI GPT-6.2 Astra (GA 2026-11-17). Converse on bedrock-runtime like
+    // GPT-6 Astra — no `endpoint`, no CallWithBearerToken grant. Global CRIS
+    // id (verified ACTIVE in ap-northeast-1) → deriveBedrockIamResources()
+    // grants the inference-profile ARN plus the foundation-model ARN. No
+    // region pin.
+    id: 'global.openai.gpt-6.2-astra',
+    name: 'GPT-6.2 Astra',
+    provider: 'OpenAI',
+  },
+  {
+    // OpenAI GPT-6.2 Sol (GA 2026-11-17). Same Converse path and IAM shape as
+    // GPT-6.2 Astra above.
+    id: 'global.openai.gpt-6.2-sol',
+    name: 'GPT-6.2 Sol',
+    provider: 'OpenAI',
+  },
+  {
+    // OpenAI GPT-6 Astra. Unlike the GPT-5.x Mantle models below, Astra
+    // supports Converse on bedrock-runtime, so it has NO `endpoint` and is
+    // authorized by the standard Converse InvokeModel grant (no
+    // CallWithBearerToken). Global CRIS id → deriveBedrockIamResources() grants
+    // both the inference-profile ARN (deploy region) and the foundation-model
+    // ARN. No region pin (Global CRIS is available in the deploy region).
+    id: 'global.openai.gpt-6-astra',
+    name: 'GPT-6 Astra',
+    provider: 'OpenAI',
+  },
+  {
+    // OpenAI GPT-6 Sol (GA 2026-09-22). Converse on bedrock-runtime like Astra,
+    // NOT Mantle — so no `endpoint` and no CallWithBearerToken grant. Global
+    // CRIS id → deriveBedrockIamResources() grants the inference-profile ARN
+    // (deploy region) plus the foundation-model ARN. No region pin: the Global
+    // CRIS profile is ACTIVE in the deploy region.
+    id: 'global.openai.gpt-6-sol',
+    name: 'GPT-6 Sol',
+    provider: 'OpenAI',
+  },
+  {
+    // OpenAI GPT-6 Luna (GA 2026-09-22). Same Converse path and IAM shape as
+    // GPT-6 Sol above.
+    id: 'global.openai.gpt-6-luna',
+    name: 'GPT-6 Luna',
+    provider: 'OpenAI',
+  },
+  {
+    // OpenAI GPT-6.1 Terra (GA 2026-10-26). Converse on bedrock-runtime like
+    // the other GPT-6 siblings — NOT Mantle — so no `endpoint` and no
+    // CallWithBearerToken grant. Global CRIS id → deriveBedrockIamResources()
+    // grants the inference-profile ARN (deploy region) plus the
+    // foundation-model ARN. No region pin: the Global CRIS profile is
+    // available in the default deploy region (ap-northeast-1).
+    // maxOutputTokens 128,000 — NOT 131,072 (see BEDROCK_MODEL_DEFINITIONS).
+    // Source: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-6-1-terra.html
+    id: 'global.openai.gpt-6.1-terra',
+    name: 'GPT-6.1 Terra',
+    provider: 'OpenAI',
+  },
+  {
+    // OpenAI GPT-5.5 via Bedrock Mantle (OpenAI-compatible Responses API).
+    // Region pin us-east-1: only region hosting gpt-5.5 (404 elsewhere). MUST
+    // match BEDROCK_MODEL_DEFINITIONS so the Mantle base URL and this grant
+    // target the same region. Bare id → foundation-model ARN only. Requires
+    // bedrock:CallWithBearerToken (see BedrockBearerTokenAuth statement).
+    id: 'openai.gpt-5.5',
+    name: 'GPT-5.5',
+    provider: 'OpenAI',
+    region: 'us-east-1',
+    endpoint: 'mantle',
+  },
+  {
+    // OpenAI GPT-5.4 via Bedrock Mantle. Pinned to us-east-1 to match GPT-5.5
+    // (also available in us-west-2).
+    id: 'openai.gpt-5.4',
+    name: 'GPT-5.4',
+    provider: 'OpenAI',
+    region: 'us-east-1',
+    endpoint: 'mantle',
+  },
+  {
+    // OpenAI GPT-5.6 Sol via Bedrock Mantle. GA 2026-07-13; pinned to
+    // us-east-1 to match the other Mantle models (also available in
+    // us-east-2). MUST stay in sync with BEDROCK_MODEL_DEFINITIONS.
+    id: 'openai.gpt-5.6-sol',
+    name: 'GPT-5.6 Sol',
+    provider: 'OpenAI',
+    region: 'us-east-1',
+    endpoint: 'mantle',
+  },
+  {
+    // OpenAI GPT-5.6 Terra via Bedrock Mantle. Pinned to us-east-1 (also
+    // available in us-east-2 and us-west-2).
+    id: 'openai.gpt-5.6-terra',
+    name: 'GPT-5.6 Terra',
+    provider: 'OpenAI',
+    region: 'us-east-1',
+    endpoint: 'mantle',
+  },
+  {
+    // OpenAI GPT-5.6 Luna via Bedrock Mantle. Pinned to us-east-1 (also
+    // available in us-east-2 and us-west-2).
+    id: 'openai.gpt-5.6-luna',
+    name: 'GPT-5.6 Luna',
+    provider: 'OpenAI',
+    region: 'us-east-1',
+    endpoint: 'mantle',
+  },
+  {
+    // OpenAI GPT-OSS (open-weight) via Bedrock's OpenAI-compatible Chat
+    // Completions endpoint. Bare id → foundation-model ARN only (same IAM
+    // shape as qwen.*). No region pin: available in ap-northeast-1 and
+    // us-east-1/us-east-2/us-west-2, so it is invoked in the deploy region.
+    // These invocations additionally require bedrock:CallWithBearerToken — see
+    // the BedrockBearerTokenAuth statement added when an OpenAI model is enabled.
+    id: 'openai.gpt-oss-120b-1:0',
+    name: 'GPT-OSS 120B',
+    provider: 'OpenAI',
+    endpoint: 'bedrock-openai',
+  },
+  {
+    id: 'openai.gpt-oss-20b-1:0',
+    name: 'GPT-OSS 20B',
+    provider: 'OpenAI',
+    endpoint: 'bedrock-openai',
+  },
+];
+
+/**
  * Default configuration values
  * All environments inherit these defaults unless explicitly overridden
  */
@@ -79,251 +327,7 @@ const DEFAULT_CONFIG = {
   cloudFrontGeoRestriction: ['JP', 'US'] as string[],
   webSearchProvider: 'agentcore' as const,
   runtimePlatformVersion: 'V1' as const,
-  /**
-   * CDK intentionally does not depend on @moca/core to keep infrastructure free
-   * of runtime library dependencies. Keep this list in sync with
-   * BEDROCK_MODEL_DEFINITIONS in packages/libs/core/src/bedrock-models.ts —
-   * including the optional `region` pin: if a model sets `region` there it must
-   * set the SAME `region` here, because deriveBedrockIamResources() uses it to
-   * scope the inference-profile IAM ARN. An out-of-sync region pin grants the
-   * wrong-region ARN and the agent's invocation fails with AccessDenied.
-   * (validateBedrockModels() enforces id/name/provider/region shape at synth time.)
-   */
-  bedrockModels: [
-    {
-      // Default model. No account-level prerequisites, no region pin required.
-      id: 'global.anthropic.claude-opus-5',
-      name: 'Claude Opus 5',
-      provider: 'Anthropic',
-    },
-    {
-      // Opt-in; confirm model-specific retention/access prerequisites before use.
-      id: 'global.anthropic.claude-opus-5-5',
-      name: 'Claude Opus 5.5',
-      provider: 'Anthropic',
-    },
-    {
-      id: 'global.anthropic.claude-opus-4-8',
-      name: 'Claude Opus 4.8',
-      provider: 'Anthropic',
-    },
-    {
-      // Covered Model: requires Bedrock Data Retention mode `aws_review` in the
-      // deployment region, same as Fable 5.1. No region pin in this OSS default
-      // (invoked in the deploy region); see the Fable 5.1 note below for how to
-      // pin one per environment.
-      id: 'global.anthropic.claude-fable-5-2',
-      name: 'Claude Fable 5.2',
-      provider: 'Anthropic',
-    },
-    {
-      // Covered Model: requires Bedrock Data Retention mode `aws_review` in the
-      // deployment region (NOT provider_data_share — Fable 5.1 does not require
-      // sharing with the model provider). See the registry note in
-      // packages/libs/core/src/bedrock-models.ts and the README. No region pin
-      // in this OSS default: Fable 5.1 is invoked in the deploy region, so
-      // deriveBedrockIamResources() scopes its inference-profile IAM ARN to the
-      // deploy region. If your deploy region cannot enable aws_review, pin it to
-      // a region that has it by overriding bedrockModels (with a `region`) for
-      // your environment in environments.ts — and mirror that region in
-      // BEDROCK_MODEL_DEFINITIONS so the agent invokes there too.
-      id: 'global.anthropic.claude-fable-5-1',
-      name: 'Claude Fable 5.1',
-      provider: 'Anthropic',
-    },
-    {
-      // Requires Bedrock Data Retention mode `provider_data_share` in the
-      // deployment region — see the registry note in
-      // packages/libs/core/src/bedrock-models.ts and the README. No region pin
-      // in this OSS default: Fable 5 is invoked in the deploy region, so
-      // deriveBedrockIamResources() scopes its inference-profile IAM ARN to the
-      // deploy region. If your deploy region cannot enable provider_data_share,
-      // pin Fable 5 to a region that has it by overriding bedrockModels (with a
-      // `region`) for your environment in environments.ts — and mirror that
-      // region in BEDROCK_MODEL_DEFINITIONS so the agent invokes there too.
-      id: 'global.anthropic.claude-fable-5',
-      name: 'Claude Fable 5',
-      provider: 'Anthropic',
-    },
-    {
-      id: 'global.anthropic.claude-opus-4-7',
-      name: 'Claude Opus 4.7',
-      provider: 'Anthropic',
-    },
-    {
-      id: 'global.anthropic.claude-opus-4-6-v1',
-      name: 'Claude Opus 4.6',
-      provider: 'Anthropic',
-    },
-    {
-      // Thinking is on by default; `off` maps to `between_tools`. See the
-      // registry note in packages/libs/core/src/bedrock-models.ts.
-      id: 'global.anthropic.claude-sonnet-5-5',
-      name: 'Claude Sonnet 5.5',
-      provider: 'Anthropic',
-    },
-    {
-      id: 'global.anthropic.claude-sonnet-5',
-      name: 'Claude Sonnet 5',
-      provider: 'Anthropic',
-    },
-    {
-      id: 'global.anthropic.claude-sonnet-4-6',
-      name: 'Claude Sonnet 4.6',
-      provider: 'Anthropic',
-    },
-    {
-      // Thinking is on by default; `off` maps to `disabled`. For JP data
-      // residency override with `jp.anthropic.claude-haiku-5-5`. See the
-      // registry note in packages/libs/core/src/bedrock-models.ts.
-      id: 'global.anthropic.claude-haiku-5-5',
-      name: 'Claude Haiku 5.5',
-      provider: 'Anthropic',
-    },
-    {
-      id: 'global.amazon.nova-2-lite-v1:0',
-      name: 'Nova Lite 2',
-      provider: 'Amazon',
-    },
-    {
-      // Global CRIS only; ACTIVE in ap-northeast-1, so no region pin.
-      id: 'global.amazon.ergo-1.0',
-      name: 'Amazon Ergo 1.0',
-      provider: 'Amazon',
-    },
-    {
-      // In-Region only, bare id (no -v1:0 suffix). maxOutputTokens lives in
-      // BEDROCK_MODEL_DEFINITIONS (@moca/core) — CDK config carries id/name/provider only.
-      id: 'qwen.qwen3-coder-next',
-      name: 'Qwen3 Coder Next',
-      provider: 'Qwen',
-    },
-    {
-      // OpenAI GPT-6.2 Astra (GA 2026-11-17). Converse on bedrock-runtime like
-      // GPT-6 Astra — no `endpoint`, no CallWithBearerToken grant. Global CRIS
-      // id (verified ACTIVE in ap-northeast-1) → deriveBedrockIamResources()
-      // grants the inference-profile ARN plus the foundation-model ARN. No
-      // region pin.
-      id: 'global.openai.gpt-6.2-astra',
-      name: 'GPT-6.2 Astra',
-      provider: 'OpenAI',
-    },
-    {
-      // OpenAI GPT-6.2 Sol (GA 2026-11-17). Same Converse path and IAM shape as
-      // GPT-6.2 Astra above.
-      id: 'global.openai.gpt-6.2-sol',
-      name: 'GPT-6.2 Sol',
-      provider: 'OpenAI',
-    },
-    {
-      // OpenAI GPT-6 Astra. Unlike the GPT-5.x Mantle models below, Astra
-      // supports Converse on bedrock-runtime, so it has NO `endpoint` and is
-      // authorized by the standard Converse InvokeModel grant (no
-      // CallWithBearerToken). Global CRIS id → deriveBedrockIamResources() grants
-      // both the inference-profile ARN (deploy region) and the foundation-model
-      // ARN. No region pin (Global CRIS is available in the deploy region).
-      id: 'global.openai.gpt-6-astra',
-      name: 'GPT-6 Astra',
-      provider: 'OpenAI',
-    },
-    {
-      // OpenAI GPT-6 Sol (GA 2026-09-22). Converse on bedrock-runtime like Astra,
-      // NOT Mantle — so no `endpoint` and no CallWithBearerToken grant. Global
-      // CRIS id → deriveBedrockIamResources() grants the inference-profile ARN
-      // (deploy region) plus the foundation-model ARN. No region pin: the Global
-      // CRIS profile is ACTIVE in the deploy region.
-      id: 'global.openai.gpt-6-sol',
-      name: 'GPT-6 Sol',
-      provider: 'OpenAI',
-    },
-    {
-      // OpenAI GPT-6 Luna (GA 2026-09-22). Same Converse path and IAM shape as
-      // GPT-6 Sol above.
-      id: 'global.openai.gpt-6-luna',
-      name: 'GPT-6 Luna',
-      provider: 'OpenAI',
-    },
-    {
-      // OpenAI GPT-6.1 Terra (GA 2026-10-26). Converse on bedrock-runtime like
-      // the other GPT-6 siblings — NOT Mantle — so no `endpoint` and no
-      // CallWithBearerToken grant. Global CRIS id → deriveBedrockIamResources()
-      // grants the inference-profile ARN (deploy region) plus the
-      // foundation-model ARN. No region pin: the Global CRIS profile is
-      // available in the default deploy region (ap-northeast-1).
-      // maxOutputTokens 128,000 — NOT 131,072 (see BEDROCK_MODEL_DEFINITIONS).
-      // Source: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-6-1-terra.html
-      id: 'global.openai.gpt-6.1-terra',
-      name: 'GPT-6.1 Terra',
-      provider: 'OpenAI',
-    },
-    {
-      // OpenAI GPT-5.5 via Bedrock Mantle (OpenAI-compatible Responses API).
-      // Region pin us-east-1: only region hosting gpt-5.5 (404 elsewhere). MUST
-      // match BEDROCK_MODEL_DEFINITIONS so the Mantle base URL and this grant
-      // target the same region. Bare id → foundation-model ARN only. Requires
-      // bedrock:CallWithBearerToken (see BedrockBearerTokenAuth statement).
-      id: 'openai.gpt-5.5',
-      name: 'GPT-5.5',
-      provider: 'OpenAI',
-      region: 'us-east-1',
-      endpoint: 'mantle',
-    },
-    {
-      // OpenAI GPT-5.4 via Bedrock Mantle. Pinned to us-east-1 to match GPT-5.5
-      // (also available in us-west-2).
-      id: 'openai.gpt-5.4',
-      name: 'GPT-5.4',
-      provider: 'OpenAI',
-      region: 'us-east-1',
-      endpoint: 'mantle',
-    },
-    {
-      // OpenAI GPT-5.6 Sol via Bedrock Mantle. GA 2026-07-13; pinned to
-      // us-east-1 to match the other Mantle models (also available in
-      // us-east-2). MUST stay in sync with BEDROCK_MODEL_DEFINITIONS.
-      id: 'openai.gpt-5.6-sol',
-      name: 'GPT-5.6 Sol',
-      provider: 'OpenAI',
-      region: 'us-east-1',
-      endpoint: 'mantle',
-    },
-    {
-      // OpenAI GPT-5.6 Terra via Bedrock Mantle. Pinned to us-east-1 (also
-      // available in us-east-2 and us-west-2).
-      id: 'openai.gpt-5.6-terra',
-      name: 'GPT-5.6 Terra',
-      provider: 'OpenAI',
-      region: 'us-east-1',
-      endpoint: 'mantle',
-    },
-    {
-      // OpenAI GPT-5.6 Luna via Bedrock Mantle. Pinned to us-east-1 (also
-      // available in us-east-2 and us-west-2).
-      id: 'openai.gpt-5.6-luna',
-      name: 'GPT-5.6 Luna',
-      provider: 'OpenAI',
-      region: 'us-east-1',
-      endpoint: 'mantle',
-    },
-    {
-      // OpenAI GPT-OSS (open-weight) via Bedrock's OpenAI-compatible Chat
-      // Completions endpoint. Bare id → foundation-model ARN only (same IAM
-      // shape as qwen.*). No region pin: available in ap-northeast-1 and
-      // us-east-1/us-east-2/us-west-2, so it is invoked in the deploy region.
-      // These invocations additionally require bedrock:CallWithBearerToken — see
-      // the BedrockBearerTokenAuth statement added when an OpenAI model is enabled.
-      id: 'openai.gpt-oss-120b-1:0',
-      name: 'GPT-OSS 120B',
-      provider: 'OpenAI',
-      endpoint: 'bedrock-openai',
-    },
-    {
-      id: 'openai.gpt-oss-20b-1:0',
-      name: 'GPT-OSS 20B',
-      provider: 'OpenAI',
-      endpoint: 'bedrock-openai',
-    },
-  ] satisfies BedrockModelConfig[],
+  bedrockModels: DEFAULT_BEDROCK_MODELS,
 };
 
 const VALID_PROVIDERS: readonly string[] = ['Anthropic', 'Amazon', 'Qwen', 'OpenAI'];

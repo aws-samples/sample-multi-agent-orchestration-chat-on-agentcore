@@ -329,7 +329,7 @@ describe('createBedrockModel GPT-6.1 Terra (global.openai.gpt-6.1-terra)', () =>
   });
 
   it('omits additionalRequestFields even when reasoningEffort is high', () => {
-    // global.openai.gpt-6.1-terra is not marked reasoningCapable in the
+    // global.openai.gpt-6.1-terra has no `reasoning` spec in the
     // registry. getReasoningConfig() returns undefined for non-capable models,
     // so the Anthropic-native thinking shape is never sent. This prevents the
     // ValidationException that OpenAI Converse models return when they receive

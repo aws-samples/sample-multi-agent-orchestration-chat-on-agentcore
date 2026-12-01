@@ -35,9 +35,8 @@ export interface BedrockModelConfig {
    * is authorized. Omit for models invoked in the deployment region (the common
    * case).
    *
-   * MUST be kept in sync with the `region` field of the matching entry in
-   * BEDROCK_MODEL_DEFINITIONS (packages/libs/core/src/bedrock-models.ts) — CDK
-   * does not import @moca/core, so the two lists are synced by hand.
+   * Must equal `region` on the matching BEDROCK_MODEL_DEFINITIONS entry
+   * (checked for the defaults by bedrock-models-parity.test.ts).
    */
   region?: string;
   /**

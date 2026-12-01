@@ -59,7 +59,7 @@ export function shortModelName(name: string): string {
 
 /**
  * Depths selectable for a model, in REASONING_DEPTHS order, capped at the
- * model's `reasoningMaxEffort` (e.g. Sonnet 4.6 tops out at 'high').
+ * model's `reasoning.maxEffort` (e.g. Sonnet 4.6 tops out at 'high').
  * Returns `[]` for unknown / non-reasoning models so callers can hide the
  * depth row entirely.
  */

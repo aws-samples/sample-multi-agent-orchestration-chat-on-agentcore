@@ -5,20 +5,17 @@
  * Falls back to BEDROCK_MODEL_DEFINITIONS from @moca/core (Single Source of Truth).
  */
 
-import { BEDROCK_MODEL_DEFINITIONS } from '@moca/core';
+import { BEDROCK_MODEL_DEFINITIONS, type BedrockModelDefinition } from '@moca/core';
 
 export interface BedrockModel {
   id: string;
   name: string;
-  provider: 'Anthropic' | 'Amazon' | 'Qwen' | 'OpenAI';
+  provider: BedrockModelDefinition['provider'];
 }
 
-const VALID_PROVIDERS: ReadonlySet<BedrockModel['provider']> = new Set([
-  'Anthropic',
-  'Amazon',
-  'Qwen',
-  'OpenAI',
-]);
+const VALID_PROVIDERS: ReadonlySet<BedrockModel['provider']> = new Set(
+  BEDROCK_MODEL_DEFINITIONS.map((m) => m.provider)
+);
 
 /**
  * Fallback model list derived from the canonical BEDROCK_MODEL_DEFINITIONS.
