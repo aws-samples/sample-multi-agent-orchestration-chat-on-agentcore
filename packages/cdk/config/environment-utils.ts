@@ -186,6 +186,12 @@ const DEFAULT_CONFIG = {
       provider: 'Amazon',
     },
     {
+      // Global CRIS only; ACTIVE in ap-northeast-1, so no region pin.
+      id: 'global.amazon.ergo-1.0',
+      name: 'Amazon Ergo 1.0',
+      provider: 'Amazon',
+    },
+    {
       // In-Region only, bare id (no -v1:0 suffix). maxOutputTokens lives in
       // BEDROCK_MODEL_DEFINITIONS (@moca/core) — CDK config carries id/name/provider only.
       id: 'qwen.qwen3-coder-next',

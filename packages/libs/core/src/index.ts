@@ -63,11 +63,14 @@ export { SYSTEM_USER_ID } from './system-ids.js';
 export type {
   BedrockModelDefinition,
   BedrockEndpoint,
+  ReasoningFormat,
   ReasoningDepth,
   ReasoningRequestConfig,
   AdaptiveReasoningRequestConfig,
   BetweenToolsReasoningRequestConfig,
   DisabledReasoningRequestConfig,
+  ConverseEffortReasoningRequestConfig,
+  AdditionalFieldsReasoningRequestConfig,
   OffThinkingMode,
   NormalizedReasoningEffort,
 } from './bedrock-models.js';
