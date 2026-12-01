@@ -33,6 +33,9 @@ import {
   ToolResultBlock,
   ImageBlock,
   ReasoningBlock,
+  InjectedBlock,
+  SummaryBlock,
+  UnknownBlock,
   toolResultContentFromData,
   type ContentBlock,
   type ToolResultContent,
@@ -43,10 +46,13 @@ import { toolResultImagePlaceholder } from './tool-result-image.js';
 import type {
   WireContentBlock,
   WireImageBlock,
+  WireInjectedBlock,
   WireReasoningBlock,
+  WireSummaryBlock,
   WireTextBlock,
   WireToolResultBlock,
   WireToolUseBlock,
+  WireUnknownBlock,
 } from './content-block-codec.types.js';
 
 // ---------------------------------------------------------------------------
@@ -153,6 +159,31 @@ export function contentBlockToWire(block: ContentBlock): WireContentBlock {
       if (reasoning.redactedContent && reasoning.redactedContent.length > 0) {
         wire.redactedContentBase64 = Buffer.from(reasoning.redactedContent).toString('base64');
       }
+      return wire;
+    }
+
+    case 'injectedBlock': {
+      const wire: WireInjectedBlock = {
+        type: 'injectedBlock',
+        text: block.injected.text,
+        source: block.injected.source,
+      };
+      return wire;
+    }
+
+    case 'summaryBlock': {
+      const wire: WireSummaryBlock = { type: 'summaryBlock', text: block.text };
+      if (block.provider !== undefined) {
+        wire.provider = block.provider;
+      }
+      if (block.signature !== undefined) {
+        wire.signature = block.signature;
+      }
+      return wire;
+    }
+
+    case 'unknownBlock': {
+      const wire: WireUnknownBlock = { type: 'unknownBlock', data: block.data };
       return wire;
     }
 
@@ -291,6 +322,19 @@ export function wireToContentBlock(wire: WireContentBlock): ContentBlock {
       }
       return new ReasoningBlock(data);
     }
+
+    case 'injectedBlock':
+      return new InjectedBlock({ text: wire.text, source: wire.source });
+
+    case 'summaryBlock':
+      return new SummaryBlock({
+        text: wire.text,
+        ...(wire.provider !== undefined ? { provider: wire.provider } : {}),
+        ...(wire.signature !== undefined ? { signature: wire.signature } : {}),
+      });
+
+    case 'unknownBlock':
+      return new UnknownBlock(wire.data);
 
     case 'cachePointBlock':
     case 'guardContentBlock':

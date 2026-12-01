@@ -36,6 +36,9 @@ import type {
   ToolResultBlock,
   ImageBlock,
   ReasoningBlock,
+  InjectedBlock,
+  SummaryBlock,
+  UnknownBlock,
   ContentBlock,
   JSONValue,
 } from '@strands-agents/sdk';
@@ -117,6 +120,30 @@ export interface WireReasoningBlock {
   redactedContentBase64?: string;
 }
 
+/** App-injected user-turn text (e.g. a `ContextInjector` reminder). */
+export interface WireInjectedBlock {
+  type: 'injectedBlock';
+  text: InjectedBlock['injected']['text'];
+  source: InjectedBlock['injected']['source'];
+}
+
+/** Summary that replaces earlier conversation history. */
+export interface WireSummaryBlock {
+  type: 'summaryBlock';
+  text: SummaryBlock['text'];
+  provider?: SummaryBlock['provider'];
+  signature?: SummaryBlock['signature'];
+}
+
+/**
+ * Block the SDK itself did not recognise when restoring saved data. Kept
+ * verbatim so a newer SDK can still read it back.
+ */
+export interface WireUnknownBlock {
+  type: 'unknownBlock';
+  data: UnknownBlock['data'];
+}
+
 /**
  * Passthrough block for `ContentBlock` subtypes we don't yet need a
  * structured wire shape for. The runtime stores whatever fields the SDK
@@ -139,9 +166,10 @@ export interface WirePassthroughBlock {
  * NOTE on `ContentBlock` exhaustiveness: the SDK's `ContentBlock` union is
  * `TextBlock | ToolUseBlock | ToolResultBlock | ReasoningBlock |
  * CachePointBlock | GuardContentBlock | ImageBlock | VideoBlock |
- * DocumentBlock | CitationsBlock`. The compile-time check in
+ * DocumentBlock | CitationsBlock | AudioBlock | InjectedBlock | SummaryBlock |
+ * UnknownBlock`. The compile-time check in
  * `contentBlockToWire` ensures every member is handled here — if SDK adds
- * an 11th class, that switch fails to type-check.
+ * another class, that switch fails to type-check.
  */
 export type WireContentBlock =
   | WireTextBlock
@@ -149,6 +177,9 @@ export type WireContentBlock =
   | WireToolResultBlock
   | WireImageBlock
   | WireReasoningBlock
+  | WireInjectedBlock
+  | WireSummaryBlock
+  | WireUnknownBlock
   | WirePassthroughBlock;
 
 /** Role discriminator on the wire. Stays in sync with `Message.role`. */
@@ -187,7 +218,10 @@ type _KnownContentBlockTypes =
   | 'videoBlock'
   | 'audioBlock'
   | 'documentBlock'
-  | 'citationsBlock';
+  | 'citationsBlock'
+  | 'injectedBlock'
+  | 'summaryBlock'
+  | 'unknownBlock';
 
 type _AssertContentBlockTypeCoverage = ContentBlock['type'] extends _KnownContentBlockTypes
   ? _KnownContentBlockTypes extends ContentBlock['type']
