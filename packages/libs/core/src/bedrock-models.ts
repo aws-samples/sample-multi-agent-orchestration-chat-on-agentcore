@@ -6,10 +6,10 @@
  *   - packages/frontend  (FALLBACK_MODELS)
  *   - packages/agent     (resolveMaxTokens)
  *
- * NOTE: packages/cdk intentionally does NOT import from @moca/core to keep
- * CDK infrastructure free of runtime library dependencies. When adding a model
- * here, also update DEFAULT_CONFIG.bedrockModels in
- * packages/cdk/config/environment-utils.ts.
+ * packages/cdk keeps its own copy (DEFAULT_BEDROCK_MODELS in
+ * packages/cdk/config/environment-utils.ts) because it cannot require() this
+ * ESM package; packages/cdk/config/bedrock-models-parity.test.ts fails when the
+ * two drift.
  */
 
 /**
@@ -30,11 +30,11 @@ export type ReasoningDepth = 'off' | 'low' | 'high' | 'max';
 /** Ordered list of selectable reasoning depths (UI order + runtime validation). */
 export const REASONING_DEPTHS = ['off', 'low', 'high', 'max'] as const;
 
-/** Thinking payload type sent for depth `off` (see `offThinkingMode`). */
+/** Thinking payload type sent for depth `off` (see {@link AnthropicReasoningSpec.offThinkingMode}). */
 export type OffThinkingMode = 'between_tools' | 'disabled';
 
 /**
- * Effort levels in increasing order, for per-model capping (see reasoningMaxEffort).
+ * Effort levels in increasing order, for per-model capping (see {@link ReasoningSpecBase.maxEffort}).
  * Exported as the single source of truth so the frontend's depth-cap UI cannot
  * drift from the runtime clamp in getReasoningConfig.
  */
@@ -53,50 +53,18 @@ export interface BedrockModelDefinition {
    */
   readonly maxOutputTokens: number;
   /**
-   * Whether this model supports Bedrock extended thinking / reasoning.
-   * Only reasoning-capable models surface the depth selector in the UI and
-   * accept a `thinking` request field. Omit (falsy) for models that don't.
+   * Extended thinking / reasoning support. Omit for models without it: only
+   * models with this set surface the depth selector in the UI and receive a
+   * reasoning request field.
    */
-  readonly reasoningCapable?: boolean;
-  /** Omitting effort does not disable reasoning; the model uses its default. */
-  readonly reasoningAlwaysOn?: boolean;
+  readonly reasoning?: ReasoningSpec;
   /**
-   * Thinking payload sent for depth `off` on a model whose default (no thinking
-   * field) is thinking ON. `'between_tools'` turns off up-front thinking while
-   * keeping the short progress notes the model writes between tool calls, for
-   * models that reject `thinking.type: 'disabled'` (Sonnet 5.5). `'disabled'`
-   * turns thinking fully off (Haiku 5.5). Omit to send no thinking field for
-   * `off`.
+   * The model accepts an image block inside a Converse `toolResult`. Omit
+   * (false) unless verified: an image the model rejects fails the whole turn,
+   * so image-returning tools are withheld from models without this flag. See
+   * {@link supportsToolResultImages}.
    */
-  readonly offThinkingMode?: OffThinkingMode;
-  /**
-   * Drop reasoning blocks from completed prior turns before each invocation.
-   * Set for models whose thinking blocks are bound to the request prefix
-   * (system / tools / earlier messages): replaying one after the prefix changed
-   * is rejected with a 400. See ReasoningHistoryStripHook in packages/agent.
-   */
-  readonly stripPriorReasoning?: boolean;
-  /**
-   * Highest selectable depth for this model. Only meaningful when
-   * `reasoningCapable`. Defaults to `'max'` when omitted. Set to `'high'` for
-   * non-Opus models (e.g. Sonnet 4.6) because Bedrock rejects
-   * `output_config.effort: 'max'` on those — `max` is Opus-tier only. The UI
-   * hides depths above this cap and the runtime clamps to it.
-   */
-  readonly reasoningMaxEffort?: Exclude<ReasoningDepth, 'off'>;
-  /**
-   * Where the effort level is sent. Omit for the Anthropic-native
-   * `additionalModelRequestFields` shape (`thinking` + `output_config.effort`).
-   * `'converse'` sends the Converse API's own top-level `outputConfig.effort`
-   * instead — for models that silently ignore the Anthropic fields (Ergo).
-   */
-  readonly reasoningFormat?: ReasoningFormat;
-  /**
-   * The model rejects image content blocks everywhere, including inside a
-   * `toolResult` (ValidationException), even though its provider's other
-   * models accept them. See {@link supportsToolResultImages}.
-   */
-  readonly textOnly?: boolean;
+  readonly toolResultImages?: boolean;
   /**
    * Optional invocation-region override.
    *
@@ -112,10 +80,8 @@ export interface BedrockModelDefinition {
    * (global.*, us.*, …) ALSO needs an inference-profile ARN, which is
    * region-scoped. CDK's deriveBedrockIamResources() therefore scopes that ARN to
    * THIS region (not the deployment region) so the pinned-region invocation is
-   * authorized. For that to work the matching CDK config entry
-   * (DEFAULT_CONFIG.bedrockModels in packages/cdk/config/environment-utils.ts)
-   * MUST carry the same `region` value — the two lists are synced by hand because
-   * CDK does not import @moca/core.
+   * authorized, using the matching CDK entry's `region` (kept equal by the CDK
+   * parity test).
    *
    * Omit for models available in the deployment region (the common case).
    */
@@ -157,19 +123,64 @@ export interface BedrockModelDefinition {
  */
 export type BedrockEndpoint = 'bedrock-openai' | 'mantle';
 
-/** See {@link BedrockModelDefinition.reasoningFormat}. */
-export type ReasoningFormat = 'converse';
+interface ReasoningSpecBase {
+  /** Omitting effort does not disable reasoning; the model uses its default. */
+  readonly alwaysOn?: boolean;
+  /**
+   * Highest selectable depth. Defaults to `'max'`. Set to `'high'` for non-Opus
+   * Anthropic models (e.g. Sonnet 4.6): Bedrock rejects
+   * `output_config.effort: 'max'` on those. The UI hides depths above this cap
+   * and the runtime clamps to it.
+   */
+  readonly maxEffort?: Exclude<ReasoningDepth, 'off'>;
+  /**
+   * Drop reasoning blocks from completed prior turns before each invocation.
+   * Set for models whose thinking blocks are bound to the request prefix
+   * (system / tools / earlier messages): replaying one after the prefix changed
+   * is rejected with a 400. See ReasoningHistoryStripHook in packages/agent.
+   */
+  readonly stripPriorReasoning?: boolean;
+}
+
+/**
+ * Anthropic-native shape in `additionalModelRequestFields`:
+ * `thinking: { type: 'adaptive' }` + `output_config.effort`.
+ */
+export interface AnthropicReasoningSpec extends ReasoningSpecBase {
+  readonly format: 'anthropic';
+  /**
+   * Thinking payload sent for depth `off` on a model whose default (no thinking
+   * field) is thinking ON. `'between_tools'` turns off up-front thinking while
+   * keeping the short progress notes the model writes between tool calls, for
+   * models that reject `thinking.type: 'disabled'` (Sonnet 5.5). `'disabled'`
+   * turns thinking fully off (Haiku 5.5). Omit to send no thinking field for
+   * `off`.
+   */
+  readonly offThinkingMode?: OffThinkingMode;
+}
+
+/**
+ * Converse API top-level `outputConfig.effort`, for models that silently
+ * ignore the Anthropic fields (Ergo). There is no `off` payload: depth `off`
+ * sends nothing.
+ */
+export interface ConverseReasoningSpec extends ReasoningSpecBase {
+  readonly format: 'converse';
+}
+
+/** See {@link BedrockModelDefinition.reasoning}. */
+export type ReasoningSpec = AnthropicReasoningSpec | ConverseReasoningSpec;
+
+export type ReasoningFormat = ReasoningSpec['format'];
 
 /**
  * The canonical list of available Bedrock models.
  *
  * Ordering: preferred/newest models first (affects default selection in UI).
  *
- * When adding a model, also update:
- *   - packages/cdk/config/environment-utils.ts  DEFAULT_CONFIG.bedrockModels
- *     (mirror id/name/provider AND `region` if the model pins one — the region
- *     pin drives CDK's inference-profile IAM ARN, so an out-of-sync CDK entry
- *     causes AccessDenied at invocation time).
+ * When adding a model, add the same id/name/provider/region/endpoint to
+ * DEFAULT_BEDROCK_MODELS in packages/cdk/config/environment-utils.ts, in the
+ * same position (enforced by packages/cdk/config/bedrock-models-parity.test.ts).
  */
 export const BEDROCK_MODEL_DEFINITIONS = [
   {
@@ -182,8 +193,10 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     id: 'global.anthropic.claude-opus-5',
     name: 'Claude Opus 5',
     provider: 'Anthropic',
+    toolResultImages: true,
     maxOutputTokens: 128000, // 128k (AWS Bedrock model card, 2026-07-23)
-    reasoningCapable: true, // adaptive thinking + output_config.effort; max OK (Opus-tier)
+    // adaptive thinking + output_config.effort; max OK (Opus-tier)
+    reasoning: { format: 'anthropic' },
   },
   {
     // Keep opt-in: thinking cannot be disabled; omitted effort uses medium.
@@ -192,9 +205,12 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     id: 'global.anthropic.claude-opus-5-5',
     name: 'Claude Opus 5.5',
     provider: 'Anthropic',
+    toolResultImages: true,
     maxOutputTokens: 128000,
-    reasoningCapable: true,
-    reasoningAlwaysOn: true,
+    reasoning: {
+      format: 'anthropic',
+      alwaysOn: true,
+    },
   },
   {
     // No account-level prerequisite (unlike Fable 5's data retention
@@ -202,8 +218,10 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     id: 'global.anthropic.claude-opus-4-8',
     name: 'Claude Opus 4.8',
     provider: 'Anthropic',
+    toolResultImages: true,
     maxOutputTokens: 128000, // 128k (AWS Bedrock model card, 2026-05-28)
-    reasoningCapable: true, // adaptive thinking + output_config.effort; max OK (Opus-tier)
+    // adaptive thinking + output_config.effort; max OK (Opus-tier)
+    reasoning: { format: 'anthropic' },
   },
   {
     // GA on Bedrock 2026-11-09 (AWS ML blog: "Introducing Claude Fable 5.2 on
@@ -232,10 +250,14 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     id: 'global.anthropic.claude-fable-5-2',
     name: 'Claude Fable 5.2',
     provider: 'Anthropic',
+    toolResultImages: true,
     maxOutputTokens: 128000,
-    reasoningCapable: true, // max OK (Opus-tier)
-    reasoningAlwaysOn: true,
-    stripPriorReasoning: true,
+    // max OK (Opus-tier)
+    reasoning: {
+      format: 'anthropic',
+      alwaysOn: true,
+      stripPriorReasoning: true,
+    },
   },
   {
     // GA on Bedrock 2026-09-01 (AWS ML blog: "Introducing Claude Fable 5.1 on
@@ -270,11 +292,12 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     id: 'global.anthropic.claude-fable-5-1',
     name: 'Claude Fable 5.1',
     provider: 'Anthropic',
+    toolResultImages: true,
     // Mythos-class: adaptive thinking is always ON model-side (the blog's own
     // sample skips a leading thinking block), so responses may carry reasoning
     // blocks even at depth `off` (see EmptyReasoningBlockHook). Opus-tier →
     // effort: 'max' is supported.
-    reasoningCapable: true,
+    reasoning: { format: 'anthropic' },
     // 128k — same documented Bedrock ceiling as Fable 5 / the other current
     // Anthropic entries (the runtime rejects maxTokens above 128000).
     maxOutputTokens: 128000,
@@ -303,11 +326,12 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     id: 'global.anthropic.claude-fable-5',
     name: 'Claude Fable 5',
     provider: 'Anthropic',
+    toolResultImages: true,
     // Mythos-class: adaptive thinking is always ON model-side. Selecting `off`
     // here only stops US from sending an effort hint — the model may still emit
     // reasoning blocks (see EmptyReasoningBlockHook). Still expose effort so a
     // user can request deeper thinking. max OK (Opus-tier).
-    reasoningCapable: true,
+    reasoning: { format: 'anthropic' },
     // 128k. NOTE: the Bedrock runtime enforces a hard ceiling of exactly
     // 128000 (verified live: maxTokens:131072 → ValidationException "exceeds the
     // model limit of 128000"). The issue's suggested 131072 is wrong — it would
@@ -319,15 +343,19 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     id: 'global.anthropic.claude-opus-4-7',
     name: 'Claude Opus 4.7',
     provider: 'Anthropic',
+    toolResultImages: true,
     maxOutputTokens: 128000, // 128k
-    reasoningCapable: true, // max OK (Opus-tier)
+    // max OK (Opus-tier)
+    reasoning: { format: 'anthropic' },
   },
   {
     id: 'global.anthropic.claude-opus-4-6-v1',
     name: 'Claude Opus 4.6',
     provider: 'Anthropic',
+    toolResultImages: true,
     maxOutputTokens: 128000, // 128k
-    reasoningCapable: true, // max OK (Opus-tier)
+    // max OK (Opus-tier)
+    reasoning: { format: 'anthropic' },
   },
   {
     // GA on Bedrock 2026-09-28. 1M context window, 128k max output. Global CRIS
@@ -347,16 +375,19 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     // reasoning is stripped before each invocation (stripPriorReasoning).
     //
     // Unlike Sonnet 5 / 4.6 the model card lists effort up to `max`, so no
-    // reasoningMaxEffort cap. Forced tool_choice and non-default temperature are
+    // maxEffort cap. Forced tool_choice and non-default temperature are
     // rejected — do not add this model to image_to_text VISION_MODELS as-is.
     id: 'global.anthropic.claude-sonnet-5-5',
     name: 'Claude Sonnet 5.5',
     provider: 'Anthropic',
+    toolResultImages: true,
     maxOutputTokens: 128000,
-    reasoningCapable: true,
-    reasoningAlwaysOn: true,
-    offThinkingMode: 'between_tools',
-    stripPriorReasoning: true,
+    reasoning: {
+      format: 'anthropic',
+      alwaysOn: true,
+      offThinkingMode: 'between_tools',
+      stripPriorReasoning: true,
+    },
   },
   {
     // GA on Bedrock 2026-06-25. 1M context window, 128k max output (2× Sonnet 4.6).
@@ -366,21 +397,27 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     id: 'global.anthropic.claude-sonnet-5',
     name: 'Claude Sonnet 5',
     provider: 'Anthropic',
+    toolResultImages: true,
     maxOutputTokens: 128000, // 128k (AWS Bedrock model card, 2026-06-25)
-    reasoningCapable: true,
-    // Bedrock rejects output_config.effort: 'max' on Sonnet (Opus-tier only),
-    // so cap the selectable/sent depth at 'high' — same as Sonnet 4.6.
-    reasoningMaxEffort: 'high',
+    reasoning: {
+      format: 'anthropic',
+      // Bedrock rejects output_config.effort: 'max' on Sonnet (Opus-tier only),
+      // so cap the selectable/sent depth at 'high' — same as Sonnet 4.6.
+      maxEffort: 'high',
+    },
   },
   {
     id: 'global.anthropic.claude-sonnet-4-6',
     name: 'Claude Sonnet 4.6',
     provider: 'Anthropic',
+    toolResultImages: true,
     maxOutputTokens: 64000, // 64k (Anthropic docs, 2026-04)
-    reasoningCapable: true,
-    // Bedrock rejects output_config.effort: 'max' on Sonnet (Opus-tier only),
-    // so cap the selectable/sent depth at 'high'.
-    reasoningMaxEffort: 'high',
+    reasoning: {
+      format: 'anthropic',
+      // Bedrock rejects output_config.effort: 'max' on Sonnet (Opus-tier only),
+      // so cap the selectable/sent depth at 'high'.
+      maxEffort: 'high',
+    },
   },
   {
     // GA on Bedrock 2026-10-07. 1M context window, 128k max output. No In-Region
@@ -405,15 +442,19 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     id: 'global.anthropic.claude-haiku-5-5',
     name: 'Claude Haiku 5.5',
     provider: 'Anthropic',
+    toolResultImages: true,
     maxOutputTokens: 128000,
-    reasoningCapable: true,
-    offThinkingMode: 'disabled',
-    stripPriorReasoning: true,
+    reasoning: {
+      format: 'anthropic',
+      offThinkingMode: 'disabled',
+      stripPriorReasoning: true,
+    },
   },
   {
     id: 'global.amazon.nova-2-lite-v1:0',
     name: 'Nova Lite 2',
     provider: 'Amazon',
+    toolResultImages: true,
     maxOutputTokens: 5120, // AWS docs
   },
   {
@@ -425,7 +466,7 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     // model limit of 131072"), not the 128000 some write-ups quote.
     //
     // Reasoning is always on. Effort goes in Converse's top-level
-    // `outputConfig.effort` (reasoningFormat 'converse'): the Anthropic
+    // `outputConfig.effort` (reasoning.format 'converse'): the Anthropic
     // `additionalModelRequestFields` shape is accepted but silently ignored
     // (even a bogus effort there returns 200), while `outputConfig.effort`
     // changes output length and rejects `none` / unknown values with a 400.
@@ -434,7 +475,7 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     // verbatim. Replay after the system prompt or tools change is accepted, so
     // no stripPriorReasoning.
     //
-    // textOnly: an image inside a toolResult is rejected ("doesn't support the
+    // No toolResultImages: an image inside a toolResult is rejected ("doesn't support the
     // image content block"), unlike other Amazon models.
     //
     // Prompt caching is implicit (repeat prefixes report cacheReadInputTokens
@@ -444,10 +485,10 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     name: 'Amazon Ergo 1.0',
     provider: 'Amazon',
     maxOutputTokens: 131072,
-    reasoningCapable: true,
-    reasoningAlwaysOn: true,
-    reasoningFormat: 'converse',
-    textOnly: true,
+    reasoning: {
+      format: 'converse',
+      alwaysOn: true,
+    },
   },
   {
     // In-Region only: Qwen3 has no cross-region inference profile prefix.
@@ -478,7 +519,7 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     // ceilings (Astra/Terra 128,000; Sol/Luna 131,072), so it cannot exceed the
     // real limit if that limit is either value. Raise it once the card is live.
     //
-    // reasoningCapable: omitted for the same reason as GPT-6 Astra —
+    // reasoning: omitted for the same reason as GPT-6 Astra —
     // getReasoningConfig() emits the Anthropic-native thinking shape, which
     // OpenAI models reject over Converse. OpenAI-shaped reasoning is #145/#151.
     //
@@ -495,7 +536,7 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     // OpenAI GPT-6.2 Sol on Bedrock. GA 2026-11-17. Successor to GPT-6 Sol;
     // identical transport and constraints to GPT-6.2 Astra above (Global CRIS
     // `global.openai.gpt-6.2-sol` verified ACTIVE in ap-northeast-1, Converse,
-    // no endpoint, no region pin, reasoningCapable omitted).
+    // no endpoint, no region pin, reasoning omitted).
     //
     // maxOutputTokens: 128,000 — deliberately NOT GPT-6 Sol's 131,072. The card
     // is unpublished; if GPT-6.2 Sol's real ceiling is 128,000, sending 131,072
@@ -516,7 +557,7 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     // id is mandatory. No special data-retention requirement (per the model card,
     // unlike Fable's Mythos-class constraint).
     //
-    // reasoning: Astra reasons internally, but `reasoningCapable` is deliberately
+    // reasoning: Astra reasons internally, but `reasoning` is deliberately
     // omitted. getReasoningConfig() emits the Anthropic-native
     // `thinking: { type: 'adaptive' } + output_config.effort` shape, which an
     // OpenAI model rejects over Converse — so we do not expose the depth selector
@@ -537,7 +578,7 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     // supported"), so the global. prefix is mandatory.
     //
     // reasoning: Sol reasons internally with adjustable effort via the OpenAI
-    // Responses API, but `reasoningCapable` is deliberately omitted — the same
+    // Responses API, but `reasoning` is deliberately omitted — the same
     // reason as Astra. getReasoningConfig() emits the Anthropic-native
     // `thinking: { type: 'adaptive' } + output_config.effort` shape, which this
     // model rejects over Converse (verified live: unknown_parameter
@@ -554,7 +595,7 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     // for high-volume work (summarization, classification, extraction, routing).
     // Identical transport and constraints to GPT-6 Sol above — Converse on
     // bedrock-runtime via the Global CRIS profile, no endpoint, no region pin,
-    // reasoningCapable omitted (Anthropic-native thinking shape rejected).
+    // reasoning omitted (Anthropic-native thinking shape rejected).
     id: 'global.openai.gpt-6-luna',
     name: 'GPT-6 Luna',
     provider: 'OpenAI',
@@ -591,7 +632,7 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     //
     // reasoning: Reasoning Summaries are supported on Converse/ConverseStream
     // via `additionalModelRequestFields.reasoning.summary` (per model card), but
-    // `reasoningCapable` is deliberately omitted here. getReasoningConfig()
+    // `reasoning` is deliberately omitted here. getReasoningConfig()
     // emits the Anthropic-native `thinking: { type: 'adaptive' } +
     // output_config.effort` shape, which this OpenAI model would reject over
     // Converse (same as Astra/Sol/Luna). OpenAI-shaped reasoning effort (PR #151)
@@ -708,7 +749,7 @@ function stripPrefix(modelId: string): string {
  * Single lookup used by every `getXxx(modelId)` accessor below: strips the
  * cross-region inference profile prefix so that e.g. `us.anthropic.claude-…`
  * matches the registry's `global.…` entry. Returns the widened interface type
- * so optional fields (`region`, `reasoningCapable`, …) hidden by the `as const`
+ * so optional fields (`region`, `reasoning`, …) hidden by the `as const`
  * literal union are readable. The single source of the match rule — every
  * accessor is a one-line projection over its result.
  */
@@ -740,47 +781,31 @@ export function getModelRegion(modelId: string): string | undefined {
  * the reasoning-depth selector.
  */
 export function isReasoningCapable(modelId: string): boolean {
-  return findModel(modelId)?.reasoningCapable === true;
+  return findModel(modelId)?.reasoning !== undefined;
 }
 
 export function isReasoningAlwaysOn(modelId: string): boolean {
-  return findModel(modelId)?.reasoningAlwaysOn === true;
+  return findModel(modelId)?.reasoning?.alwaysOn === true;
 }
 
 /** The thinking mode sent for depth `off`, if the model defines one. */
 export function getOffThinkingMode(modelId: string): OffThinkingMode | undefined {
-  return findModel(modelId)?.offThinkingMode;
+  const reasoning = findModel(modelId)?.reasoning;
+  return reasoning?.format === 'anthropic' ? reasoning.offThinkingMode : undefined;
 }
 
 /** Whether reasoning blocks from prior turns must be dropped before invoking. */
 export function shouldStripPriorReasoning(modelId: string): boolean {
-  return findModel(modelId)?.stripPriorReasoning === true;
+  return findModel(modelId)?.reasoning?.stripPriorReasoning === true;
 }
 
 /**
- * Providers whose models accept an image block inside a Converse `toolResult`.
- * Bedrock documents the field as supported by Amazon Nova and Anthropic Claude
- * only (API reference, ToolResultContentBlock.image). The GPT-6 family rejects
- * it with a ValidationException (see the GPT-6.1 Terra entry above).
- */
-const TOOL_RESULT_IMAGE_PROVIDERS: ReadonlySet<BedrockModelDefinition['provider']> = new Set([
-  'Anthropic',
-  'Amazon',
-]);
-
-/**
- * Whether a tool may return an image to this model. False for unknown ids, so
- * a model missing from the registry never receives one. Models on a
- * non-Converse endpoint are excluded: image tool results are unverified there.
+ * Whether a tool may return an image to this model (its `toolResultImages`
+ * flag). False for unknown ids, so a model missing from the registry never
+ * receives one.
  */
 export function supportsToolResultImages(modelId: string): boolean {
-  const model = findModel(modelId);
-  return (
-    model !== undefined &&
-    model.endpoint === undefined &&
-    model.textOnly !== true &&
-    TOOL_RESULT_IMAGE_PROVIDERS.has(model.provider)
-  );
+  return findModel(modelId)?.toolResultImages === true;
 }
 
 /**
@@ -846,7 +871,7 @@ export interface DisabledReasoningRequestConfig {
 }
 
 /**
- * Converse API top-level `outputConfig` form, for `reasoningFormat: 'converse'`
+ * Converse API top-level `outputConfig` form, for `format: 'converse'`
  * models. Unlike the other variants this is NOT an
  * `additionalModelRequestFields` payload — it is a sibling of `inferenceConfig`
  * on the Converse request.
@@ -875,10 +900,7 @@ export type ReasoningRequestConfig =
  */
 export function getMaxReasoningDepth(modelId: string): Exclude<ReasoningDepth, 'off'> | undefined {
   const match = findModel(modelId);
-  if (!match?.reasoningCapable) {
-    return undefined;
-  }
-  return match.reasoningMaxEffort ?? 'max';
+  return match?.reasoning ? (match.reasoning.maxEffort ?? 'max') : undefined;
 }
 
 /**
@@ -887,11 +909,11 @@ export function getMaxReasoningDepth(modelId: string): Exclude<ReasoningDepth, '
  *
  * - unset (`undefined`) or unknown depth → `undefined`. Unset is NOT `off`: on
  *   Haiku 5.5 `off` disables thinking, while unset keeps the model default.
- * - `off` → the model's `offThinkingMode` payload
+ * - `off` → the model's `offThinkingMode` payload (Anthropic format only)
  *   (`{ thinking: { type: 'between_tools' | 'disabled' } }`), else `undefined`.
  * - low/high/max → adaptive thinking + effort, clamped to the model's
- *   `reasoningMaxEffort` (so e.g. `max` on Sonnet 4.6 is sent as `high`), or
- *   `{ outputConfig: { effort } }` for `reasoningFormat: 'converse'` models.
+ *   `maxEffort` (so e.g. `max` on Sonnet 4.6 is sent as `high`), or
+ *   `{ outputConfig: { effort } }` for `format: 'converse'` models.
  *
  * Also `undefined` for unknown or non-reasoning-capable models.
  */
@@ -905,12 +927,15 @@ export function getReasoningConfig(
   if (!isReasoningDepth(depth)) {
     return undefined;
   }
-  const match = findModel(modelId);
-  if (!match?.reasoningCapable) {
+  const reasoning = findModel(modelId)?.reasoning;
+  if (!reasoning) {
     return undefined;
   }
   if (depth === 'off') {
-    switch (match.offThinkingMode) {
+    if (reasoning.format === 'converse') {
+      return undefined;
+    }
+    switch (reasoning.offThinkingMode) {
       case 'between_tools':
         return { thinking: { type: 'between_tools' } };
       case 'disabled':
@@ -920,9 +945,9 @@ export function getReasoningConfig(
     }
   }
   // Clamp to the model's ceiling (Opus → max, Sonnet → high).
-  const cap = match.reasoningMaxEffort ?? 'max';
+  const cap = reasoning.maxEffort ?? 'max';
   const effort = EFFORT_ORDER.indexOf(depth) > EFFORT_ORDER.indexOf(cap) ? cap : depth;
-  if (match.reasoningFormat === 'converse') {
+  if (reasoning.format === 'converse') {
     return { outputConfig: { effort } };
   }
   return { thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort } };

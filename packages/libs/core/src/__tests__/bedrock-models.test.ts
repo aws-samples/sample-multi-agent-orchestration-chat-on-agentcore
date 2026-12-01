@@ -30,9 +30,7 @@ describe('Claude Sonnet 5.5', () => {
     expect(BEDROCK_MODEL_DEFINITIONS[i]).toMatchObject({
       name: 'Claude Sonnet 5.5',
       provider: 'Anthropic',
-      reasoningAlwaysOn: true,
-      offThinkingMode: 'between_tools',
-      stripPriorReasoning: true,
+      reasoning: { alwaysOn: true, offThinkingMode: 'between_tools', stripPriorReasoning: true },
     });
   });
 
@@ -66,7 +64,7 @@ describe('Claude Sonnet 5.5', () => {
     // thinking field for `off`), so it is the one exception to the pairing.
     const STRIP_WITHOUT_OFF_MODE = new Set(['global.anthropic.claude-fable-5-2']);
     for (const m of BEDROCK_MODEL_DEFINITIONS) {
-      if (m.offThinkingMode) continue;
+      if (getOffThinkingMode(m.id)) continue;
       expect(getReasoningConfig(m.id, 'off')).toBeUndefined();
       expect(shouldStripPriorReasoning(m.id)).toBe(STRIP_WITHOUT_OFF_MODE.has(m.id));
     }
@@ -85,8 +83,7 @@ describe('Claude Fable 5.2', () => {
     expect(BEDROCK_MODEL_DEFINITIONS[i]).toMatchObject({
       name: 'Claude Fable 5.2',
       provider: 'Anthropic',
-      reasoningAlwaysOn: true,
-      stripPriorReasoning: true,
+      reasoning: { alwaysOn: true, stripPriorReasoning: true },
     });
   });
 
@@ -133,10 +130,9 @@ describe('Claude Haiku 5.5', () => {
     expect(BEDROCK_MODEL_DEFINITIONS[i]).toMatchObject({
       name: 'Claude Haiku 5.5',
       provider: 'Anthropic',
-      offThinkingMode: 'disabled',
-      stripPriorReasoning: true,
+      reasoning: { offThinkingMode: 'disabled', stripPriorReasoning: true },
     });
-    expect(BEDROCK_MODEL_DEFINITIONS[i].reasoningAlwaysOn).toBeUndefined();
+    expect(isReasoningAlwaysOn(BEDROCK_MODEL_DEFINITIONS[i].id)).toBe(false);
   });
 
   it.each(['', 'global.', 'us.', 'eu.', 'au.', 'jp.'])(
@@ -188,7 +184,7 @@ describe('reasoning value semantics (unset / invalid / off)', () => {
       thinking: { type: 'between_tools' },
     });
     for (const m of BEDROCK_MODEL_DEFINITIONS) {
-      if (m.offThinkingMode) continue;
+      if (getOffThinkingMode(m.id)) continue;
       expect(getReasoningConfig(m.id, 'off')).toBe(getReasoningConfig(m.id, undefined));
     }
   });
@@ -223,7 +219,7 @@ describe('Claude Opus 5.5', () => {
       id: 'global.anthropic.claude-opus-5-5',
       name: 'Claude Opus 5.5',
       provider: 'Anthropic',
-      reasoningAlwaysOn: true,
+      reasoning: { alwaysOn: true },
     });
   });
 
@@ -357,10 +353,10 @@ describe('getBedrockEndpoint', () => {
   it('never marks a non-Converse-endpoint model as reasoning-capable (distinct thinking path)', () => {
     // These models don't use the Anthropic-native adaptive-thinking field, so
     // they must not surface the Bedrock reasoning config. Guards against a
-    // future edit accidentally setting reasoningCapable on one.
-    for (const m of BEDROCK_MODEL_DEFINITIONS) {
+    // future edit accidentally setting `reasoning` on one.
+    for (const m of BEDROCK_MODEL_DEFINITIONS as readonly BedrockModelDefinition[]) {
       if (m.endpoint) {
-        expect(m.reasoningCapable).not.toBe(true);
+        expect(m.reasoning).toBeUndefined();
       }
     }
   });
@@ -409,13 +405,10 @@ describe('BEDROCK_MODEL_DEFINITIONS invariants', () => {
     expect(getModelRegion('global.anthropic.claude-opus-5')).toBeUndefined();
   });
 
-  it('only reasoning-capable models declare a max-effort cap', () => {
-    for (const m of BEDROCK_MODEL_DEFINITIONS) {
-      if (!m.reasoningCapable) {
-        expect(m.reasoningMaxEffort).toBeUndefined();
-      } else if (m.reasoningMaxEffort !== undefined) {
-        // Only Opus-tier models may go to 'max'; a declared cap is for non-Opus.
-        expect(['low', 'high', 'max']).toContain(m.reasoningMaxEffort);
+  it('declares only known max-effort caps', () => {
+    for (const m of BEDROCK_MODEL_DEFINITIONS as readonly BedrockModelDefinition[]) {
+      if (m.reasoning?.maxEffort !== undefined) {
+        expect(['low', 'high', 'max']).toContain(m.reasoning.maxEffort);
       }
     }
   });
@@ -436,11 +429,10 @@ describe('BEDROCK_MODEL_DEFINITIONS invariants', () => {
     expect(getMaxReasoningDepth('global.anthropic.claude-opus-4-8')).toBe('max');
   });
 
-  it('marks Anthropic claude models and Converse-effort models reasoning-capable, others not', () => {
+  it('gives every Claude model the Anthropic reasoning format and no one else', () => {
     for (const m of BEDROCK_MODEL_DEFINITIONS as readonly BedrockModelDefinition[]) {
-      const expected =
-        (m.provider === 'Anthropic' && m.id.includes('claude')) || m.reasoningFormat === 'converse';
-      expect(Boolean(m.reasoningCapable)).toBe(expected);
+      const isClaude = m.provider === 'Anthropic' && m.id.includes('claude');
+      expect(m.reasoning?.format === 'anthropic').toBe(isClaude);
     }
   });
 
@@ -475,7 +467,7 @@ describe('BEDROCK_MODEL_DEFINITIONS invariants', () => {
     // Mantle models — supports Converse on bedrock-runtime, so it loads on the
     // standard Converse path with NO endpoint override. Its Global CRIS profile
     // is available in every region (incl. the deploy region), so no region pin.
-    // reasoningCapable is intentionally omitted: getReasoningConfig() would send
+    // `reasoning` is intentionally omitted: getReasoningConfig() would send
     // the Anthropic-native thinking shape, which OpenAI rejects over Converse.
     expect(getMaxOutputTokens('global.openai.gpt-6-astra')).toBe(128000);
     expect(getModelRegion('global.openai.gpt-6-astra')).toBeUndefined();
@@ -514,7 +506,7 @@ describe('BEDROCK_MODEL_DEFINITIONS invariants', () => {
     expect(getModelRegion(id)).toBeUndefined();
     expect(getBedrockEndpoint(id)).toBeUndefined();
     // OpenAI model: Anthropic-native thinking shape (output_config.effort) would
-    // be rejected over Converse, so reasoningCapable is intentionally omitted.
+    // be rejected over Converse, so `reasoning` is intentionally omitted.
     // Once PR #151 (OpenAI reasoning summaries) merges, add Terra there.
     expect(isReasoningCapable(id)).toBe(false);
     // No offThinkingMode, no stripPriorReasoning — standard Converse model.
@@ -650,14 +642,11 @@ describe('GPT-6.1 Terra', () => {
     });
     // Intentionally omitted — must not be set (would cause Anthropic-native
     // thinking shape to be sent, which OpenAI models reject over Converse).
-    expect(entry?.reasoningCapable).toBeUndefined();
+    expect(isReasoningCapable(ID)).toBe(false);
     // Standard Converse path: no Mantle/bedrock-openai endpoint.
     expect(entry?.endpoint).toBeUndefined();
     // No region pin: Global CRIS available from the default deploy region.
     expect(entry?.region).toBeUndefined();
-    // No caching-related overrides (explicit cachePoint not supported on Converse).
-    expect(entry?.offThinkingMode).toBeUndefined();
-    expect(entry?.stripPriorReasoning).toBeUndefined();
   });
 
   it('is positioned immediately after GPT-6 Luna in the registry', () => {
@@ -725,9 +714,7 @@ describe('GPT-6.2 Astra / GPT-6.2 Sol', () => {
     expect(entry).toMatchObject({ id, name, provider: 'OpenAI', maxOutputTokens: 128000 });
     expect(entry?.endpoint).toBeUndefined();
     expect(entry?.region).toBeUndefined();
-    expect(entry?.reasoningCapable).toBeUndefined();
-    expect(entry?.offThinkingMode).toBeUndefined();
-    expect(entry?.stripPriorReasoning).toBeUndefined();
+    expect(isReasoningCapable(id)).toBe(false);
   });
 
   it.each(CASES)('resolves $bare and $id to the same metadata', ({ id, bare }) => {
@@ -763,6 +750,18 @@ describe('GPT-6.2 Astra / GPT-6.2 Sol', () => {
   it('leaves the GPT-6 predecessors unchanged', () => {
     expect(getMaxOutputTokens('global.openai.gpt-6-astra')).toBe(128000);
     expect(getMaxOutputTokens('global.openai.gpt-6-sol')).toBe(131072);
+  });
+});
+
+describe('toolResultImages', () => {
+  it('is declared only on Converse models from providers documented to accept it', () => {
+    // Bedrock documents toolResult images for Anthropic Claude and Amazon Nova
+    // only; OpenAI models reject them and non-Converse endpoints are unverified.
+    for (const m of BEDROCK_MODEL_DEFINITIONS as readonly BedrockModelDefinition[]) {
+      if (!m.toolResultImages) continue;
+      expect(m.endpoint).toBeUndefined();
+      expect(['Anthropic', 'Amazon']).toContain(m.provider);
+    }
   });
 });
 
