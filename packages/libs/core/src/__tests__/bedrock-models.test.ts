@@ -15,6 +15,7 @@ import {
   shouldStripPriorReasoning,
   supportsToolResultImages,
   getBedrockEndpoint,
+  type BedrockModelDefinition,
   type ReasoningDepth,
 } from '../bedrock-models.js';
 
@@ -247,6 +248,44 @@ describe('Claude Opus 5.5', () => {
   );
 });
 
+describe('Amazon Ergo 1.0', () => {
+  const ID = 'global.amazon.ergo-1.0';
+
+  it('is registered directly after Nova Lite 2 without changing the default', () => {
+    const ids = BEDROCK_MODEL_DEFINITIONS.map((m) => m.id);
+    expect(ids[0]).toBe('global.anthropic.claude-opus-5');
+    expect(ids[ids.indexOf('global.amazon.nova-2-lite-v1:0') + 1]).toBe(ID);
+  });
+
+  it.each(['', 'global.', 'us.'])('resolves metadata for the %s profile prefix', (prefix) => {
+    const modelId = `${prefix}amazon.ergo-1.0`;
+    expect(getMaxOutputTokens(modelId)).toBe(131072);
+    expect(getModelRegion(modelId)).toBeUndefined();
+    expect(getBedrockEndpoint(modelId)).toBeUndefined();
+    expect(isReasoningCapable(modelId)).toBe(true);
+    expect(isReasoningAlwaysOn(modelId)).toBe(true);
+    expect(getOffThinkingMode(modelId)).toBeUndefined();
+    expect(shouldStripPriorReasoning(modelId)).toBe(false);
+    expect(getMaxReasoningDepth(modelId)).toBe('max');
+  });
+
+  it.each(['low', 'high', 'max'] as const)(
+    'sends effort %s as Converse outputConfig, not Anthropic fields',
+    (effort) => {
+      expect(getReasoningConfig(ID, effort)).toStrictEqual({ outputConfig: { effort } });
+    }
+  );
+
+  it('sends nothing for off or unset (Ergo rejects effort none)', () => {
+    expect(getReasoningConfig(ID, 'off')).toBeUndefined();
+    expect(getReasoningConfig(ID, undefined)).toBeUndefined();
+  });
+
+  it('withholds image tool results (text-only model)', () => {
+    expect(supportsToolResultImages(ID)).toBe(false);
+  });
+});
+
 describe('getMaxOutputTokens', () => {
   it('returns the limit for a bare In-Region Qwen id', () => {
     expect(getMaxOutputTokens('qwen.qwen3-coder-next')).toBe(16384);
@@ -397,9 +436,10 @@ describe('BEDROCK_MODEL_DEFINITIONS invariants', () => {
     expect(getMaxReasoningDepth('global.anthropic.claude-opus-4-8')).toBe('max');
   });
 
-  it('marks Anthropic claude models reasoning-capable and others not', () => {
-    for (const m of BEDROCK_MODEL_DEFINITIONS) {
-      const expected = m.provider === 'Anthropic' && m.id.includes('claude');
+  it('marks Anthropic claude models and Converse-effort models reasoning-capable, others not', () => {
+    for (const m of BEDROCK_MODEL_DEFINITIONS as readonly BedrockModelDefinition[]) {
+      const expected =
+        (m.provider === 'Anthropic' && m.id.includes('claude')) || m.reasoningFormat === 'converse';
       expect(Boolean(m.reasoningCapable)).toBe(expected);
     }
   });
@@ -731,6 +771,7 @@ describe('supportsToolResultImages', () => {
     ['global.anthropic.claude-opus-5', true],
     ['jp.anthropic.claude-haiku-5-5', true],
     ['global.amazon.nova-2-lite-v1:0', true],
+    ['global.amazon.ergo-1.0', false],
     ['global.openai.gpt-6-astra', false],
     ['qwen.qwen3-coder-next', false],
     ['openai.gpt-5.5', false],

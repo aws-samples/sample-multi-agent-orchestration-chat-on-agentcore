@@ -5,7 +5,7 @@ import {
   getReasoningConfig,
   getBedrockEndpoint,
 } from '@moca/core';
-import type { ReasoningDepth } from '@moca/core';
+import type { ReasoningDepth, ReasoningRequestConfig } from '@moca/core';
 import { config } from './index.js';
 import { logger } from '../libs/logger/index.js';
 import { createBedrockOpenAiModel } from './bedrock-openai-model.js';
@@ -95,11 +95,11 @@ export function createBedrockModel(options?: BedrockModelOptions): Model {
       reasoningEffort: options?.reasoningEffort ?? 'unset',
       // The effort actually sent (may be clamped below the requested depth, e.g.
       // Sonnet 4.6 'max' → 'high'). undefined when no thinking field is sent.
-      reasoningEffortSent:
-        reasoningConfig && 'output_config' in reasoningConfig
-          ? reasoningConfig.output_config.effort
+      reasoningEffortSent: reasoningEffortSent(reasoningConfig),
+      thinkingTypeSent:
+        reasoningConfig && 'thinking' in reasoningConfig
+          ? reasoningConfig.thinking.type
           : undefined,
-      thinkingTypeSent: reasoningConfig?.thinking.type,
     },
     'Creating BedrockModel:'
   );
@@ -110,13 +110,16 @@ export function createBedrockModel(options?: BedrockModelOptions): Model {
     // Prefer an explicit override; fall back to the per-model limit from @moca/core.
     maxTokens: options?.maxTokens ?? getMaxOutputTokens(modelId),
     ...(config.ENABLE_PROMPT_CACHING ? { cacheConfig: { strategy: 'auto' as const } } : {}),
-    // Extended thinking is configured at the model layer via the Bedrock
-    // `additionalModelRequestFields`. Only attach when a budget resolved. Cast to
-    // the SDK's JSONValue: ReasoningRequestConfig is a readonly interface without
-    // an index signature, which JSONValue's `{ [key: string]: JSONValue }` wants.
-    ...(reasoningConfig
-      ? { additionalRequestFields: reasoningConfig as unknown as JSONValue }
-      : {}),
+    // Converse-native effort (`outputConfig`) is a top-level request field, so it
+    // goes through `additionalArgs` (spread into the request); the Anthropic
+    // shape goes in `additionalModelRequestFields`. Cast to the SDK's JSONValue:
+    // ReasoningRequestConfig is a readonly interface without an index signature,
+    // which JSONValue's `{ [key: string]: JSONValue }` wants.
+    ...(reasoningConfig && 'outputConfig' in reasoningConfig
+      ? { additionalArgs: reasoningConfig as unknown as JSONValue }
+      : reasoningConfig
+        ? { additionalRequestFields: reasoningConfig as unknown as JSONValue }
+        : {}),
     // The SDK's 120 s default is an HTTP/2 *idle* timeout for ConverseStream.
     // Claude buffers a tool's string argument until it is complete, so writing
     // a long file or report through a tool streams nothing for minutes and the
@@ -127,4 +130,11 @@ export function createBedrockModel(options?: BedrockModelOptions): Model {
       maxAttempts: 5,
     },
   });
+}
+
+function reasoningEffortSent(config: ReasoningRequestConfig | undefined): string | undefined {
+  if (!config) return undefined;
+  if ('outputConfig' in config) return config.outputConfig.effort;
+  if ('output_config' in config) return config.output_config.effort;
+  return undefined;
 }

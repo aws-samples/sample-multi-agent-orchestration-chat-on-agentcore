@@ -145,6 +145,26 @@ describe('createBedrockModel Opus 5.5', () => {
   });
 });
 
+describe('createBedrockModel Amazon Ergo 1.0', () => {
+  const modelId = 'global.amazon.ergo-1.0';
+
+  it.each(['low', 'high', 'max'] as const)(
+    'sends effort %s as top-level outputConfig via additionalArgs',
+    (effort) => {
+      createBedrockModel({ modelId, reasoningEffort: effort });
+      expect(constructorCalls[0].additionalArgs).toStrictEqual({ outputConfig: { effort } });
+      expect(constructorCalls[0].additionalRequestFields).toBeUndefined();
+      expect(constructorCalls[0].maxTokens).toBe(131072);
+    }
+  );
+
+  it('sends no effort for off', () => {
+    createBedrockModel({ modelId, reasoningEffort: 'off' });
+    expect(constructorCalls[0].additionalArgs).toBeUndefined();
+    expect(constructorCalls[0].additionalRequestFields).toBeUndefined();
+  });
+});
+
 describe('createBedrockModel Haiku 5.5', () => {
   const HAIKU = 'global.anthropic.claude-haiku-5-5';
 

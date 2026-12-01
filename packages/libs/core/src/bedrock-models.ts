@@ -85,6 +85,19 @@ export interface BedrockModelDefinition {
    */
   readonly reasoningMaxEffort?: Exclude<ReasoningDepth, 'off'>;
   /**
+   * Where the effort level is sent. Omit for the Anthropic-native
+   * `additionalModelRequestFields` shape (`thinking` + `output_config.effort`).
+   * `'converse'` sends the Converse API's own top-level `outputConfig.effort`
+   * instead — for models that silently ignore the Anthropic fields (Ergo).
+   */
+  readonly reasoningFormat?: ReasoningFormat;
+  /**
+   * The model rejects image content blocks everywhere, including inside a
+   * `toolResult` (ValidationException), even though its provider's other
+   * models accept them. See {@link supportsToolResultImages}.
+   */
+  readonly textOnly?: boolean;
+  /**
    * Optional invocation-region override.
    *
    * Most models are invoked in the deployment's BEDROCK_REGION. But some must be
@@ -143,6 +156,9 @@ export interface BedrockModelDefinition {
  * Converse API.
  */
 export type BedrockEndpoint = 'bedrock-openai' | 'mantle';
+
+/** See {@link BedrockModelDefinition.reasoningFormat}. */
+export type ReasoningFormat = 'converse';
 
 /**
  * The canonical list of available Bedrock models.
@@ -399,6 +415,39 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     name: 'Nova Lite 2',
     provider: 'Amazon',
     maxOutputTokens: 5120, // AWS docs
+  },
+  {
+    // GA on Bedrock 2026-12-01. Global CRIS only (no In-Region on-demand);
+    // `global.amazon.ergo-1.0` verified ACTIVE in ap-northeast-1, so no region
+    // pin. Behaviour below verified live over Converse on 2026-12-02.
+    //
+    // maxOutputTokens: the runtime ceiling is 131072 (131073 → "exceeds the
+    // model limit of 131072"), not the 128000 some write-ups quote.
+    //
+    // Reasoning is always on. Effort goes in Converse's top-level
+    // `outputConfig.effort` (reasoningFormat 'converse'): the Anthropic
+    // `additionalModelRequestFields` shape is accepted but silently ignored
+    // (even a bogus effort there returns 200), while `outputConfig.effort`
+    // changes output length and rejects `none` / unknown values with a 400.
+    // Reasoning comes back as signed redactedContent only (no text), and a
+    // tampered block is rejected on replay — the memory codec must keep it
+    // verbatim. Replay after the system prompt or tools change is accepted, so
+    // no stripPriorReasoning.
+    //
+    // textOnly: an image inside a toolResult is rejected ("doesn't support the
+    // image content block"), unlike other Amazon models.
+    //
+    // Prompt caching is implicit (repeat prefixes report cacheReadInputTokens
+    // with no cachePoint). Do not enable SDK cache-point injection for it: a
+    // cachePoint in `tools[]` is rejected ("doesn't support the cachePoint field").
+    id: 'global.amazon.ergo-1.0',
+    name: 'Amazon Ergo 1.0',
+    provider: 'Amazon',
+    maxOutputTokens: 131072,
+    reasoningCapable: true,
+    reasoningAlwaysOn: true,
+    reasoningFormat: 'converse',
+    textOnly: true,
   },
   {
     // In-Region only: Qwen3 has no cross-region inference profile prefix.
@@ -729,6 +778,7 @@ export function supportsToolResultImages(modelId: string): boolean {
   return (
     model !== undefined &&
     model.endpoint === undefined &&
+    model.textOnly !== true &&
     TOOL_RESULT_IMAGE_PROVIDERS.has(model.provider)
   );
 }
@@ -795,10 +845,26 @@ export interface DisabledReasoningRequestConfig {
   };
 }
 
-export type ReasoningRequestConfig =
+/**
+ * Converse API top-level `outputConfig` form, for `reasoningFormat: 'converse'`
+ * models. Unlike the other variants this is NOT an
+ * `additionalModelRequestFields` payload — it is a sibling of `inferenceConfig`
+ * on the Converse request.
+ */
+export interface ConverseEffortReasoningRequestConfig {
+  readonly outputConfig: {
+    readonly effort: Exclude<ReasoningDepth, 'off'>;
+  };
+}
+
+/** Payloads sent in the Converse `additionalModelRequestFields`. */
+export type AdditionalFieldsReasoningRequestConfig =
   | AdaptiveReasoningRequestConfig
   | BetweenToolsReasoningRequestConfig
   | DisabledReasoningRequestConfig;
+
+export type ReasoningRequestConfig =
+  AdditionalFieldsReasoningRequestConfig | ConverseEffortReasoningRequestConfig;
 
 /**
  * Highest selectable reasoning depth for a model (defaults to `'max'`).
@@ -824,7 +890,8 @@ export function getMaxReasoningDepth(modelId: string): Exclude<ReasoningDepth, '
  * - `off` → the model's `offThinkingMode` payload
  *   (`{ thinking: { type: 'between_tools' | 'disabled' } }`), else `undefined`.
  * - low/high/max → adaptive thinking + effort, clamped to the model's
- *   `reasoningMaxEffort` (so e.g. `max` on Sonnet 4.6 is sent as `high`).
+ *   `reasoningMaxEffort` (so e.g. `max` on Sonnet 4.6 is sent as `high`), or
+ *   `{ outputConfig: { effort } }` for `reasoningFormat: 'converse'` models.
  *
  * Also `undefined` for unknown or non-reasoning-capable models.
  */
@@ -855,6 +922,9 @@ export function getReasoningConfig(
   // Clamp to the model's ceiling (Opus → max, Sonnet → high).
   const cap = match.reasoningMaxEffort ?? 'max';
   const effort = EFFORT_ORDER.indexOf(depth) > EFFORT_ORDER.indexOf(cap) ? cap : depth;
+  if (match.reasoningFormat === 'converse') {
+    return { outputConfig: { effort } };
+  }
   return { thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort } };
 }
 
