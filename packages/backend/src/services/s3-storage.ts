@@ -16,6 +16,7 @@ import type { IdentityId } from '@moca/core';
 import { config } from '../config/index.js';
 import { createScopedS3Client } from '../libs/auth/scoped-credentials.js';
 import { logger } from '../libs/logger/index.js';
+import { normalizePath } from './storage-path.js';
 import { contentDisposition, inlinePreviewContentType } from './preview-content-type.js';
 
 const defaultS3Client = new S3Client({ region: config.AWS_REGION });
@@ -62,38 +63,6 @@ export interface UploadUrlResponse {
  */
 function getUserStoragePrefix(storageKey: string): string {
   return `users/${storageKey}`;
-}
-
-/**
- * Normalize path (remove leading/trailing slashes, strip local workspace path prefix, guard against double-encoding)
- * AI-generated text may or may not be URL-encoded, so double-encoding protection is included
- */
-function normalizePath(path: string): string {
-  let normalized = path;
-
-  // 1. Guard against double-encoding (decode up to 2 times)
-  for (let i = 0; i < 2; i++) {
-    try {
-      const decoded = decodeURIComponent(normalized);
-      if (decoded === normalized) {
-        // Cannot decode further
-        break;
-      }
-      normalized = decoded;
-    } catch {
-      // Use current value if decoding fails
-      break;
-    }
-  }
-
-  // 2. Remove leading and trailing slashes
-  normalized = normalized.replace(/^\/+|\/+$/g, '');
-
-  // 3. Remove local workspace path prefix (to guard against hallucinations)
-  // Strip prefixes like /tmp/ws/, tmp/ws/, /tmp/, tmp/
-  normalized = normalized.replace(/^(?:tmp\/ws|tmp)\//, '');
-
-  return normalized;
 }
 
 /**
