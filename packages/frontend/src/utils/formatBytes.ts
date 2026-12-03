@@ -26,8 +26,11 @@ export function formatBytes(
   const MB = KB * 1024;
   const GB = MB * 1024;
 
+  // Pick the unit after rounding, otherwise e.g. 1 MB - 1 B renders "1024.0 KB".
+  const fits = (unit: number) => Number((bytes / unit).toFixed(1)) < 1024;
+
   if (bytes < KB) return `${bytes} B`;
-  if (bytes < MB) return `${(bytes / KB).toFixed(1)} KB`;
-  if (maxUnit === 'GB' && bytes >= GB) return `${(bytes / GB).toFixed(1)} GB`;
+  if (fits(KB)) return `${(bytes / KB).toFixed(1)} KB`;
+  if (maxUnit === 'GB' && !fits(MB)) return `${(bytes / GB).toFixed(1)} GB`;
   return `${(bytes / MB).toFixed(1)} MB`;
 }

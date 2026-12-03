@@ -11,6 +11,9 @@ export function parseDelimited(
   let row: string[] = [];
   let field = '';
   let inQuotes = false;
+  // A row that consists only of `""` has no field text and no delimiter, so
+  // "has the current row consumed any input" must be tracked separately.
+  let rowStarted = false;
   let i = 0;
 
   const endRow = () => {
@@ -18,6 +21,7 @@ export function parseDelimited(
     rows.push(row);
     row = [];
     field = '';
+    rowStarted = false;
   };
 
   for (; i < text.length; i++) {
@@ -35,6 +39,7 @@ export function parseDelimited(
       }
       continue;
     }
+    if (c !== '\n' && c !== '\r') rowStarted = true;
     if (c === '"' && field === '') {
       inQuotes = true;
     } else if (c === delimiter) {
@@ -50,6 +55,6 @@ export function parseDelimited(
       field += c;
     }
   }
-  if (field !== '' || row.length > 0) endRow();
+  if (rowStarted) endRow();
   return { rows, hasMore: false };
 }

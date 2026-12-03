@@ -1,7 +1,8 @@
 import { isStoragePath } from './storagePath';
 
-// Inline markdown links, including the `[t](<path with spaces>)` form.
-const MARKDOWN_LINK = /\]\(\s*<?([^)>\s]+)/g;
+// Inline markdown links, including the `[t](<path with spaces>)` form (whose
+// target runs to the closing `>`, not to the first space).
+const MARKDOWN_LINK = /\]\(\s*(?:<([^>\n]+)>|([^)\s]+))/g;
 const VIDEO = /\.(mp4|webm|mov|avi|mkv|m4v)$/i;
 
 /**
@@ -10,7 +11,8 @@ const VIDEO = /\.(mp4|webm|mov|avi|mkv|m4v)$/i;
  * misses still opens the dock when clicked; it only keeps the toggle hidden.
  */
 export function hasInAppFileLink(markdown: string): boolean {
-  for (const [, href] of markdown.matchAll(MARKDOWN_LINK)) {
+  for (const [, angled, bare] of markdown.matchAll(MARKDOWN_LINK)) {
+    const href = angled ?? bare;
     if (isStoragePath(href) && !VIDEO.test(href.split(/[?#]/)[0])) return true;
   }
   return false;
