@@ -74,3 +74,18 @@ export function validateStoragePath(storagePath: string): void {
     throw new PathValidationError('Invalid storage path: path depth exceeds maximum allowed (50)');
   }
 }
+
+/**
+ * Whether the part of an S3 key below the sync prefix can be mirrored as a file
+ * inside the workspace. Only canonical relative paths qualify — the form push()
+ * produces from readdir — so `..`, `.`, empty segments (including a leading `/`),
+ * backslashes and NUL are refused. A `..` segment would otherwise let
+ * `path.join(workspaceDir, key)` write outside the workspace, and the ignore
+ * filter throws on non-canonical paths, failing the whole pull.
+ */
+export function isSafeRelativeKey(relativePath: string): boolean {
+  if (relativePath.includes('\\') || relativePath.includes('\0')) {
+    return false;
+  }
+  return relativePath.split('/').every((s) => s !== '' && s !== '.' && s !== '..');
+}
