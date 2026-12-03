@@ -167,3 +167,90 @@ describe('validateSql', () => {
     });
   });
 });
+
+describe('validateSql regressions found by property-based tests', () => {
+  const refsOf = (sql: string) => {
+    const result = validateSql(sql);
+    expect(result.valid).toBe(true);
+    return result.tableReferences;
+  };
+
+  it('extracts a JOIN target when the preceding table has no alias', () => {
+    expect(refsOf('SELECT * FROM users JOIN secret_db.pii ON 1 = 1')).toContainEqual({
+      database: 'secret_db',
+      table: 'pii',
+    });
+  });
+
+  it('extracts every table of a comma-separated FROM list', () => {
+    expect(refsOf('SELECT * FROM users u, secret_db.pii AS p, orders')).toEqual([
+      { table: 'users' },
+      { database: 'secret_db', table: 'pii' },
+      { table: 'orders' },
+    ]);
+  });
+
+  it('extracts double-quoted identifiers', () => {
+    expect(refsOf('SELECT * FROM "secret_db"."pii"')).toEqual([
+      { database: 'secret_db', table: 'pii' },
+    ]);
+  });
+
+  it.each([
+    "SELECT * FROM users WHERE c = '--' UNION SELECT * FROM secret_db.pii",
+    "SELECT '/*' AS a FROM secret_db.pii WHERE b = '*/'",
+  ])('does not treat comment markers inside string literals as comments: %s', (sql) => {
+    expect(refsOf(sql)).toContainEqual({ database: 'secret_db', table: 'pii' });
+  });
+
+  it('rejects a second statement hidden behind a literal comment marker', () => {
+    expect(validateSql("SELECT * FROM users WHERE c = '--'; DROP TABLE users").valid).toBe(false);
+  });
+
+  it('extracts the DESCRIBE target', () => {
+    expect(refsOf('DESCRIBE FORMATTED secret_db.pii')).toEqual([
+      { database: 'secret_db', table: 'pii' },
+    ]);
+  });
+
+  it('treats EXTENDED / FORMATTED as table names outside DESCRIBE', () => {
+    expect(refsOf('SELECT * FROM formatted WHERE x = 1')).toEqual([{ table: 'formatted' }]);
+  });
+
+  it('rejects tables in a non-default catalog', () => {
+    expect(validateSql('SELECT * FROM other_catalog.secret_db.pii').valid).toBe(false);
+    expect(refsOf('SELECT * FROM AwsDataCatalog.secret_db.pii')).toEqual([
+      { database: 'secret_db', table: 'pii' },
+    ]);
+  });
+
+  it('extracts relations inside subqueries and parenthesized joins', () => {
+    expect(
+      refsOf('SELECT * FROM (users JOIN (SELECT * FROM secret_db.pii) p ON 1 = 1), orders')
+    ).toEqual([{ table: 'users' }, { database: 'secret_db', table: 'pii' }, { table: 'orders' }]);
+  });
+
+  it('does not report table functions or FROM inside EXTRACT as tables', () => {
+    expect(
+      refsOf('SELECT EXTRACT(YEAR FROM ts) FROM users CROSS JOIN UNNEST(tags) AS t(tag)')
+    ).toEqual([{ table: 'users' }]);
+  });
+
+  it('accepts semicolons and keywords that only appear inside literals or quoted identifiers', () => {
+    expect(validateSql('SELECT \'a;b\' AS "update" FROM users').valid).toBe(true);
+  });
+
+  it.each(['-- only a comment', '/* only a comment */', ';'])(
+    'rejects an input without a statement instead of throwing: %s',
+    (sql) => {
+      expect(validateSql(sql)).toMatchObject({ valid: false });
+    }
+  );
+
+  it.each(["SELECT 'unterminated", 'SELECT * FROM "users', 'SELECT 1 /* open'])(
+    'rejects unterminated tokens: %s',
+    (sql) => {
+      expect(validateSql(sql).valid).toBe(false);
+    }
+  );
+});
