@@ -29,6 +29,13 @@ describe('getMinimumIntervalMinutes', () => {
     ['0,30 * * * ? *', 30], // every 30 minutes
     ['0 */2 * * ? *', 120], // every 2 hours
     ['0 9 * * ? *', 60 * 24], // daily at 9 → 24h
+    // Found by property-based tests
+    ['* 9 * * ? *', 1], // every minute during 09:xx
+    ['0,30 9 * * ? *', 30], // 09:00 and 09:30
+    ['0/55 * * * ? *', 5], // :55 → next :00
+    ['*,0 * * * ? *', 1], // `*` inside a list
+    ['0,30-35 * * * ? *', 1], // range inside a list
+    ['58,3 23,0 * * ? *', 5], // 23:58 → 00:03 across midnight
     // rate() expressions
     ['rate(1 minute)', 1],
     ['rate(5 minutes)', 5],

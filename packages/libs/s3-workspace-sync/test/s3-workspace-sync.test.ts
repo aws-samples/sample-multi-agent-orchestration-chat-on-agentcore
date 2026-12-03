@@ -311,6 +311,33 @@ describe('S3WorkspaceSync', () => {
       expect(fs.existsSync(path.join(tmpDir, 'new-file.txt'))).toBe(true);
     });
 
+    it('skips object keys that would resolve outside the workspace', async () => {
+      const workspaceDir = path.join(tmpDir, 'nested', 'ws');
+      const mockClient = createMockS3Client([
+        { Key: 'prefix/a/../../escaped.txt', Body: 'evil' },
+        { Key: 'prefix/../sibling.txt', Body: 'evil' },
+        { Key: 'prefix/ok.txt', Body: 'ok' },
+      ]);
+      const logger = createSilentLogger();
+
+      const sync = new S3WorkspaceSync({
+        bucket: 'my-bucket',
+        prefix: 'prefix/',
+        workspaceDir,
+        s3Client: mockClient as unknown as import('@aws-sdk/client-s3').S3Client,
+        logger,
+      });
+
+      const result = await sync.pull();
+
+      expect(result.success).toBe(true);
+      expect(result.downloadedFiles).toBe(1);
+      expect(fs.readFileSync(path.join(workspaceDir, 'ok.txt'), 'utf-8')).toBe('ok');
+      expect(fs.existsSync(path.join(tmpDir, 'nested', 'escaped.txt'))).toBe(false);
+      expect(fs.existsSync(path.join(tmpDir, 'nested', 'sibling.txt'))).toBe(false);
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('unsafe key'));
+    });
+
     it('skips S3 folder entries', async () => {
       const mockClient = createMockS3Client([
         { Key: 'prefix/', Body: '' },

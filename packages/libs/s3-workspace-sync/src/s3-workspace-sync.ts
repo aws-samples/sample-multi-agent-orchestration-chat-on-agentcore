@@ -23,6 +23,7 @@ import type {
 import { SyncIgnoreFilter } from './sync-ignore-filter.js';
 import { guessContentType } from './content-type.js';
 import { calculateFileHash } from './utils/hash.js';
+import { isSafeRelativeKey } from './utils/path-validator.js';
 import { createDefaultLogger } from './logger.js';
 import { S3OperationError } from './errors.js';
 
@@ -207,6 +208,11 @@ export class S3WorkspaceSync extends EventEmitter {
             }
 
             const relativePath = item.Key.replace(this.prefix, '');
+
+            if (!isSafeRelativeKey(relativePath)) {
+              this.logger.warn(`Skipping S3 object with unsafe key: ${JSON.stringify(item.Key)}`);
+              continue;
+            }
 
             if (this.ignoreFilter.isIgnored(relativePath)) {
               this.logger.debug(`Skipping ignored file: ${relativePath}`);

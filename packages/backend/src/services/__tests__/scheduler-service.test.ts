@@ -5,6 +5,7 @@
  */
 
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
+import fc from 'fast-check';
 
 jest.mock('@aws-sdk/client-scheduler', () => ({
   SchedulerClient: jest.fn().mockImplementation(() => ({
@@ -426,6 +427,14 @@ describe('SchedulerService - minimum interval enforcement', () => {
     ['rate(9 minutes)'], // just under the 10-minute floor
     ['* * * * ? *'], // every minute
     ['*/5 * * * ? *'], // every 5 minutes
+    // Found by property-based tests: bursts inside a restricted hour and
+    // gaps that only appear across the hour boundary or inside a range.
+    ['* 9 * * ? *'], // every minute from 09:00 to 09:59
+    ['*/5 9 * * ? *'],
+    ['0/55 * * * ? *'], // :55 → :00 is 5 minutes
+    ['0,30-35 * * * ? *'],
+    ['0-30/5,40 * * * ? *'],
+    ['58,3 23,0 * * ? *'], // 23:58 → 00:03 crosses midnight
   ])('createSchedule rejects sub-10-minute expression %s', async (expression) => {
     await expect(service.createSchedule({ ...BASE_CONFIG, expression })).rejects.toBeInstanceOf(
       InvalidScheduleIntervalError
@@ -443,6 +452,7 @@ describe('SchedulerService - minimum interval enforcement', () => {
     ['*/30 * * * ? *'], // every 30 minutes
     ['0 * * * ? *'], // every hour
     ['0 0 * * ? *'], // every day
+    ['0,30 9 * * ? *'], // 09:00 and 09:30
   ])('createSchedule allows expression %s', async (expression) => {
     await expect(service.createSchedule({ ...BASE_CONFIG, expression })).resolves.toBeDefined();
     expect(MockCreateScheduleCommand).toHaveBeenCalledTimes(1);
@@ -474,5 +484,70 @@ describe('SchedulerService - minimum interval enforcement', () => {
     await expect(
       service.updateSchedule(BASE_CONFIG.payload.triggerId, { enabled: false })
     ).resolves.toBeUndefined();
+  });
+});
+
+/**
+ * Property: the guard rejects exactly the cron schedules whose two closest
+ * fires (brute-forced over two days) are less than 10 minutes apart.
+ */
+describe('SchedulerService - minimum interval enforcement (property-based)', () => {
+  const range = (from: number, to: number, step = 1): number[] => {
+    const out: number[] = [];
+    for (let v = from; v <= to; v += step) out.push(v);
+    return out;
+  };
+
+  const fieldArb = (max: number) => {
+    const n = fc.integer({ min: 0, max });
+    const step = fc.integer({ min: 1, max: max + 1 });
+    const ordered = fc.tuple(n, n).map(([a, b]) => (a <= b ? [a, b] : [b, a]));
+    const part = fc.oneof(
+      fc.constant({ text: '*', values: range(0, max) }),
+      n.map((v) => ({ text: `${v}`, values: [v] })),
+      ordered.map(([a, b]) => ({ text: `${a}-${b}`, values: range(a, b) })),
+      step.map((s) => ({ text: `*/${s}`, values: range(0, max, s) })),
+      fc.tuple(n, step).map(([a, s]) => ({ text: `${a}/${s}`, values: range(a, max, s) })),
+      fc
+        .tuple(ordered, step)
+        .map(([[a, b], s]) => ({ text: `${a}-${b}/${s}`, values: range(a, b, s) }))
+    );
+    return fc.array(part, { minLength: 1, maxLength: 3 }).map((parts) => ({
+      text: parts.map((p) => p.text).join(','),
+      values: new Set(parts.flatMap((p) => p.values)),
+    }));
+  };
+
+  const trueMinimumGap = (minutes: Set<number>, hours: Set<number>): number => {
+    let previous: number | undefined;
+    let gap = 24 * 60;
+    for (let t = 0; t < 2 * 24 * 60; t++) {
+      if (!minutes.has(t % 60) || !hours.has(Math.floor(t / 60) % 24)) continue;
+      if (previous !== undefined) gap = Math.min(gap, t - previous);
+      previous = t;
+    }
+    return gap;
+  };
+
+  let service: SchedulerService;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    service = new SchedulerService('us-east-1', 'test-group');
+  });
+
+  it('rejects a cron expression if and only if two fires are less than 10 minutes apart', async () => {
+    await fc.assert(
+      fc.asyncProperty(fieldArb(59), fieldArb(23), async (minute, hour) => {
+        const expression = `cron(${minute.text} ${hour.text} * * ? *)`;
+        const create = service.createSchedule({ ...BASE_CONFIG, expression });
+        if (trueMinimumGap(minute.values, hour.values) < 10) {
+          await expect(create).rejects.toBeInstanceOf(InvalidScheduleIntervalError);
+        } else {
+          await expect(create).resolves.toBeDefined();
+        }
+      }),
+      { numRuns: 300 }
+    );
   });
 });
