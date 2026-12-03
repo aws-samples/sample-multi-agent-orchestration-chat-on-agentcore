@@ -132,80 +132,59 @@ function getMinimumIntervalMinutes(expression: string): number | null {
   if (parts.length !== 6) return null;
 
   const [minute, hour] = parts;
-  const minuteGap = deriveMinuteGap(minute);
-  if (minuteGap === null) return null;
-
-  const hourGap = deriveHourGap(hour);
-  if (hourGap === null) return null;
-
-  if (minuteGap === 60) {
-    return hourGap * 60;
-  }
-  if (hourGap > 1) {
-    return hourGap * 60;
-  }
-  return minuteGap;
+  return cronMinimumGapMinutes(minute, hour);
 }
 
-function deriveMinuteGap(minute: string): number | null {
-  if (minute === '*') return 1;
+/**
+ * Smallest gap (in minutes) between two fires of a cron schedule, derived from
+ * its minute and hour fields. Day fields are treated as "every day", which can
+ * only make the result smaller than the true gap — the safe direction for a
+ * minimum-interval guard. Returns null for syntax this estimate does not model.
+ */
+function cronMinimumGapMinutes(minute: string, hour: string): number | null {
+  const minutes = expandCronField(minute, 59);
+  const hours = expandCronField(hour, 23);
+  if (!minutes || !hours) return null;
 
-  const stepMatch = minute.match(/^(\*|\d+)\/(\d+)$/);
-  if (stepMatch) {
-    const step = parseInt(stepMatch[2], 10);
-    if (!Number.isFinite(step) || step <= 0) return null;
-    return step;
+  const fires = hours.flatMap((h) => minutes.map((m) => h * 60 + m));
+  const day = 24 * 60;
+  let gap = day - fires[fires.length - 1] + fires[0];
+  for (let i = 1; i < fires.length; i++) {
+    gap = Math.min(gap, fires[i] - fires[i - 1]);
   }
-
-  if (minute.includes(',')) {
-    const values = minute.split(',').map((v) => parseInt(v, 10));
-    if (values.some((v) => !Number.isFinite(v))) return null;
-    const sorted = [...values].sort((a, b) => a - b);
-    let minGap = 60;
-    for (let i = 1; i < sorted.length; i++) {
-      minGap = Math.min(minGap, sorted[i] - sorted[i - 1]);
-    }
-    minGap = Math.min(minGap, 60 - sorted[sorted.length - 1] + sorted[0]);
-    return minGap;
-  }
-
-  if (minute.includes('-')) {
-    const [start, end] = minute.split('-').map((v) => parseInt(v, 10));
-    if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
-    return 1;
-  }
-
-  if (/^\d+$/.test(minute)) return 60;
-
-  return null;
+  return gap;
 }
 
-function deriveHourGap(hour: string): number | null {
-  if (hour === '*') return 1;
+/**
+ * Expand a minute/hour cron field (`*`, `n`, `a-b`, `*\/s`, `n/s`, `a-b/s` and
+ * comma lists of those) into the sorted values it matches. A range whose start
+ * is after its end is expanded as wrapping past `max`, which over-approximates
+ * the fires rather than under-estimating the cadence.
+ */
+function expandCronField(field: string, max: number): number[] | null {
+  const values = new Set<number>();
+  for (const part of field.split(',')) {
+    const match = part.match(/^(\*|\d+)(?:-(\d+))?(?:\/(\d+))?$/);
+    if (!match) return null;
+    const [, base, rangeEnd, stepText] = match;
+    if (base === '*' && rangeEnd !== undefined) return null;
 
-  const stepMatch = hour.match(/^(\*|\d+)\/(\d+)$/);
-  if (stepMatch) {
-    const step = parseInt(stepMatch[2], 10);
-    if (!Number.isFinite(step) || step <= 0) return null;
-    return step;
-  }
+    const step = stepText === undefined ? 1 : parseInt(stepText, 10);
+    const start = base === '*' ? 0 : parseInt(base, 10);
+    const end =
+      base === '*' || (rangeEnd === undefined && stepText !== undefined)
+        ? max
+        : rangeEnd === undefined
+          ? start
+          : parseInt(rangeEnd, 10);
+    if (step <= 0 || start > max || end > max) return null;
 
-  if (hour.includes(',')) {
-    const values = hour.split(',').map((v) => parseInt(v, 10));
-    if (values.some((v) => !Number.isFinite(v))) return null;
-    const sorted = [...values].sort((a, b) => a - b);
-    let minGap = 24;
-    for (let i = 1; i < sorted.length; i++) {
-      minGap = Math.min(minGap, sorted[i] - sorted[i - 1]);
+    const span = end >= start ? end - start : end + max + 1 - start;
+    for (let offset = 0; offset <= span; offset += step) {
+      values.add((start + offset) % (max + 1));
     }
-    minGap = Math.min(minGap, 24 - sorted[sorted.length - 1] + sorted[0]);
-    return minGap;
   }
-
-  if (hour.includes('-')) return 1;
-  if (/^\d+$/.test(hour)) return 24;
-
-  return null;
+  return [...values].sort((a, b) => a - b);
 }
 
 /**

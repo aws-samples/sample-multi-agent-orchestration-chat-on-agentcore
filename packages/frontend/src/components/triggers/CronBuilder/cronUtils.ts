@@ -167,103 +167,59 @@ export function getMinimumIntervalMinutes(expression: string): number | null {
   const fields = parseCronExpression(cronBody);
   if (!fields) return null;
 
-  // Analyse the minute field to derive the smallest gap between fires
-  // within a single hour. Combined with the hour field we can decide
-  // whether the cron fires hourly or sparser.
-  const minuteGap = deriveMinuteGap(fields.minute);
-  if (minuteGap === null) return null;
-
-  const hourGap = deriveHourGap(fields.hour);
-  if (hourGap === null) return null;
-
-  // When minute is a single concrete value (gap = 60) the effective
-  // cadence is hour-driven, so use hourGap directly.
-  if (minuteGap === 60) {
-    return hourGap * 60;
-  }
-
-  // Otherwise the minute field sets the cadence — but cap it at an hour
-  // when the hour field is also restricted (e.g. "0,30 9 * * ? *" fires
-  // twice at 9:00 and 9:30 then waits a day).
-  if (hourGap > 1) {
-    return hourGap * 60;
-  }
-  return minuteGap;
+  return cronMinimumGapMinutes(fields.minute, fields.hour);
 }
 
 /**
- * Returns the gap (in minutes) between consecutive fires within an hour,
- * or 60 when the field resolves to exactly one fire per hour. Returns
- * null when the field cannot be interpreted.
+ * Smallest gap (in minutes) between two fires of a cron schedule, derived from
+ * its minute and hour fields. Day fields are treated as "every day", which can
+ * only make the result smaller than the true gap — the safe direction for a
+ * minimum-interval guard. Returns null for syntax this estimate does not model.
  */
-function deriveMinuteGap(minute: string): number | null {
-  if (minute === '*') return 1;
+function cronMinimumGapMinutes(minute: string, hour: string): number | null {
+  const minutes = expandCronField(minute, 59);
+  const hours = expandCronField(hour, 23);
+  if (!minutes || !hours) return null;
 
-  const stepMatch = minute.match(/^(\*|\d+)\/(\d+)$/);
-  if (stepMatch) {
-    const step = parseInt(stepMatch[2], 10);
-    if (!Number.isFinite(step) || step <= 0) return null;
-    return step;
+  const fires = hours.flatMap((h) => minutes.map((m) => h * 60 + m));
+  const day = 24 * 60;
+  let gap = day - fires[fires.length - 1] + fires[0];
+  for (let i = 1; i < fires.length; i++) {
+    gap = Math.min(gap, fires[i] - fires[i - 1]);
   }
-
-  if (minute.includes(',')) {
-    const values = minute.split(',').map((v) => parseInt(v, 10));
-    if (values.some((v) => !Number.isFinite(v))) return null;
-    const sorted = [...values].sort((a, b) => a - b);
-    let minGap = 60;
-    for (let i = 1; i < sorted.length; i++) {
-      minGap = Math.min(minGap, sorted[i] - sorted[i - 1]);
-    }
-    // Wrap-around gap (last of this hour → first of the next hour).
-    minGap = Math.min(minGap, 60 - sorted[sorted.length - 1] + sorted[0]);
-    return minGap;
-  }
-
-  if (minute.includes('-')) {
-    const [start, end] = minute.split('-').map((v) => parseInt(v, 10));
-    if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
-    // Range like 0-30 fires every minute within the window, so gap = 1.
-    return 1;
-  }
-
-  // Single concrete value → one fire per hour.
-  if (/^\d+$/.test(minute)) return 60;
-
-  return null;
+  return gap;
 }
 
 /**
- * Returns the gap (in hours) between consecutive fires across a day, or
- * 24 when the field resolves to exactly one fire per day. Returns null
- * when the field cannot be interpreted.
+ * Expand a minute/hour cron field (`*`, `n`, `a-b`, `*\/s`, `n/s`, `a-b/s` and
+ * comma lists of those) into the sorted values it matches. A range whose start
+ * is after its end is expanded as wrapping past `max`, which over-approximates
+ * the fires rather than under-estimating the cadence.
  */
-function deriveHourGap(hour: string): number | null {
-  if (hour === '*') return 1;
+function expandCronField(field: string, max: number): number[] | null {
+  const values = new Set<number>();
+  for (const part of field.split(',')) {
+    const match = part.match(/^(\*|\d+)(?:-(\d+))?(?:\/(\d+))?$/);
+    if (!match) return null;
+    const [, base, rangeEnd, stepText] = match;
+    if (base === '*' && rangeEnd !== undefined) return null;
 
-  const stepMatch = hour.match(/^(\*|\d+)\/(\d+)$/);
-  if (stepMatch) {
-    const step = parseInt(stepMatch[2], 10);
-    if (!Number.isFinite(step) || step <= 0) return null;
-    return step;
-  }
+    const step = stepText === undefined ? 1 : parseInt(stepText, 10);
+    const start = base === '*' ? 0 : parseInt(base, 10);
+    const end =
+      base === '*' || (rangeEnd === undefined && stepText !== undefined)
+        ? max
+        : rangeEnd === undefined
+          ? start
+          : parseInt(rangeEnd, 10);
+    if (step <= 0 || start > max || end > max) return null;
 
-  if (hour.includes(',')) {
-    const values = hour.split(',').map((v) => parseInt(v, 10));
-    if (values.some((v) => !Number.isFinite(v))) return null;
-    const sorted = [...values].sort((a, b) => a - b);
-    let minGap = 24;
-    for (let i = 1; i < sorted.length; i++) {
-      minGap = Math.min(minGap, sorted[i] - sorted[i - 1]);
+    const span = end >= start ? end - start : end + max + 1 - start;
+    for (let offset = 0; offset <= span; offset += step) {
+      values.add((start + offset) % (max + 1));
     }
-    minGap = Math.min(minGap, 24 - sorted[sorted.length - 1] + sorted[0]);
-    return minGap;
   }
-
-  if (hour.includes('-')) return 1;
-
-  if (/^\d+$/.test(hour)) return 24;
-
-  return null;
+  return [...values].sort((a, b) => a - b);
 }
 
 /**
