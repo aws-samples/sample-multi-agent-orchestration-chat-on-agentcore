@@ -712,15 +712,14 @@ describe('GPT-6.1 Terra', () => {
 
 describe('GPT-6.2 Astra / GPT-6.2 Sol', () => {
   // GA 2026-11-17. Global CRIS profiles verified ACTIVE in ap-northeast-1 via
-  // `aws bedrock list-inference-profiles` / `get-inference-profile`. The model
-  // cards were not yet published, so maxOutputTokens is the conservative
-  // 128,000 (the lower of the GPT-6 family ceilings) for both models.
+  // `aws bedrock list-inference-profiles` / `get-inference-profile`. Both model
+  // cards list maxOutputTokens 128,000.
   const CASES = [
     { id: 'global.openai.gpt-6.2-astra', bare: 'openai.gpt-6.2-astra', name: 'GPT-6.2 Astra' },
     { id: 'global.openai.gpt-6.2-sol', bare: 'openai.gpt-6.2-sol', name: 'GPT-6.2 Sol' },
   ];
 
-  it.each(CASES)('registers $name with the conservative Converse shape', ({ id, name }) => {
+  it.each(CASES)('registers $name with the Converse shape', ({ id, name }) => {
     const entry = BEDROCK_MODEL_DEFINITIONS.find((m) => m.id === id);
     expect(entry).toMatchObject({ id, name, provider: 'OpenAI', maxOutputTokens: 128000 });
     expect(entry?.endpoint).toBeUndefined();
@@ -766,6 +765,57 @@ describe('GPT-6.2 Astra / GPT-6.2 Sol', () => {
   });
 });
 
+describe('GPT-6.3 Astra', () => {
+  // GA 2026-12-11. Global CRIS profile verified ACTIVE in ap-northeast-1 via
+  // `aws bedrock get-inference-profile`. The model card lists maxOutputTokens
+  // 130,000 — not GPT-6.2 Astra's 128,000.
+  const ID = 'global.openai.gpt-6.3-astra';
+  const BARE = 'openai.gpt-6.3-astra';
+
+  it('registers GPT-6.3 Astra with the Converse shape and the 130,000 ceiling', () => {
+    const entry = BEDROCK_MODEL_DEFINITIONS.find((m) => m.id === ID);
+    expect(entry).toMatchObject({
+      id: ID,
+      name: 'GPT-6.3 Astra',
+      provider: 'OpenAI',
+      maxOutputTokens: 130000,
+    });
+    expect(entry?.endpoint).toBeUndefined();
+    expect(entry?.region).toBeUndefined();
+    expect(entry?.reasoningCapable).toBeUndefined();
+    expect(entry?.offThinkingMode).toBeUndefined();
+    expect(entry?.stripPriorReasoning).toBeUndefined();
+  });
+
+  it.each([ID, BARE, 'us.openai.gpt-6.3-astra'])('resolves %s to the same metadata', (modelId) => {
+    expect(getMaxOutputTokens(modelId)).toBe(130000);
+    expect(getModelRegion(modelId)).toBeUndefined();
+    expect(getBedrockEndpoint(modelId)).toBeUndefined();
+    expect(isReasoningCapable(modelId)).toBe(false);
+    expect(getMaxReasoningDepth(modelId)).toBeUndefined();
+    expect(getReasoningConfig(modelId, 'high')).toBeUndefined();
+    expect(supportsToolResultImages(modelId)).toBe(false);
+  });
+
+  it(`has exactly one registry entry normalizing to ${BARE}`, () => {
+    const matches = BEDROCK_MODEL_DEFINITIONS.filter(
+      (m) => m.id.replace(/^(global|us|eu|apac|au|jp)\./, '') === BARE
+    );
+    expect(matches.map((m) => m.id)).toEqual([ID]);
+  });
+
+  it('lists GPT-6.3 Astra directly above GPT-6.2 Astra', () => {
+    const ids = BEDROCK_MODEL_DEFINITIONS.map((m) => m.id);
+    const i = ids.indexOf(ID);
+    expect(i).toBeGreaterThan(0);
+    expect(ids.slice(i, i + 2)).toEqual([ID, 'global.openai.gpt-6.2-astra']);
+  });
+
+  it('leaves GPT-6.2 Astra at 128,000', () => {
+    expect(getMaxOutputTokens('global.openai.gpt-6.2-astra')).toBe(128000);
+  });
+});
+
 describe('supportsToolResultImages', () => {
   it.each([
     ['global.anthropic.claude-opus-5', true],
@@ -773,6 +823,7 @@ describe('supportsToolResultImages', () => {
     ['global.amazon.nova-2-lite-v1:0', true],
     ['global.amazon.ergo-1.0', false],
     ['global.openai.gpt-6-astra', false],
+    ['global.openai.gpt-6.3-astra', false],
     ['qwen.qwen3-coder-next', false],
     ['openai.gpt-5.5', false],
     ['openai.gpt-oss-120b-1:0', false],

@@ -389,6 +389,35 @@ describe.each(['global.openai.gpt-6.2-astra', 'global.openai.gpt-6.2-sol'])(
   }
 );
 
+describe('createBedrockModel GPT-6.3 Astra (global.openai.gpt-6.3-astra)', () => {
+  // GA 2026-12-11. Converse on bedrock-runtime like GPT-6.2 Astra, but with
+  // the model card's 130,000 output ceiling rather than 128,000.
+  const modelId = 'global.openai.gpt-6.3-astra';
+
+  it('builds a BedrockModel (Converse), not an OpenAIModel', () => {
+    const model = createBedrockModel({ modelId });
+    expect(model).toBeInstanceOf(MockBedrockModel);
+    expect(openaiConstructorCalls).toHaveLength(0);
+  });
+
+  it('uses maxTokens 130000 and the deployment BEDROCK_REGION', () => {
+    createBedrockModel({ modelId });
+    expect(constructorCalls[0].maxTokens).toBe(130000);
+    expect(constructorCalls[0].region).toBe('ap-northeast-1');
+  });
+
+  it('omits additionalRequestFields and additionalArgs for every reasoning depth', () => {
+    for (const effort of ['low', 'high', 'max', 'off'] as const) {
+      createBedrockModel({ modelId, reasoningEffort: effort });
+    }
+    expect(constructorCalls).toHaveLength(4);
+    for (const call of constructorCalls) {
+      expect(call.additionalRequestFields).toBeUndefined();
+      expect(call.additionalArgs).toBeUndefined();
+    }
+  });
+});
+
 describe('createBedrockModel stream idle timeout', () => {
   it('raises the SDK 120 s idle timeout so long tool arguments are not cut', () => {
     createBedrockModel({ modelId: 'global.anthropic.claude-sonnet-4-6' });
