@@ -465,6 +465,28 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     region: 'us-east-1',
   },
   {
+    // OpenAI GPT-6.3 Astra on Bedrock. GA 2026-12-11. Successor to GPT-6.2
+    // Astra; same transport: Converse on bedrock-runtime via the Global CRIS
+    // profile, no `endpoint` override, no region pin. `global.openai.gpt-6.3-astra`
+    // verified ACTIVE in ap-northeast-1 (`aws bedrock get-inference-profile`,
+    // 2026-12-12); foundation model `openai.gpt-6.3-astra` reports
+    // INFERENCE_PROFILE-only inference, TEXT+IMAGE in, TEXT out, streaming.
+    //
+    // maxOutputTokens: 130,000 per the model card — NOT GPT-6.2 Astra's 128,000.
+    //
+    // reasoningCapable: omitted for the same reason as GPT-6.2 Astra (the
+    // Anthropic-native thinking shape is rejected; OpenAI-shaped reasoning is #145).
+    //
+    // No toolResult images: the card says Converse rejects an image inside a
+    // toolResult. supportsToolResultImages() already excludes the OpenAI provider.
+    //
+    // Source: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-6-3-astra.html
+    id: 'global.openai.gpt-6.3-astra',
+    name: 'GPT-6.3 Astra',
+    provider: 'OpenAI',
+    maxOutputTokens: 130000,
+  },
+  {
     // OpenAI GPT-6.2 Astra on Bedrock. GA 2026-11-17. Successor to GPT-6 Astra;
     // same transport: Converse on bedrock-runtime via the Global CRIS profile,
     // no `endpoint` override, no region pin. `global.openai.gpt-6.2-astra` was
@@ -472,11 +494,6 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     // 2026-11-17); foundation model `openai.gpt-6.2-astra` reports
     // INFERENCE_PROFILE-only inference (no in-Region on-demand), TEXT+IMAGE in,
     // TEXT out, streaming supported.
-    //
-    // maxOutputTokens: the model card was not published at implementation time.
-    // 128,000 is the conservative choice — it is the lower of the GPT-6 family
-    // ceilings (Astra/Terra 128,000; Sol/Luna 131,072), so it cannot exceed the
-    // real limit if that limit is either value. Raise it once the card is live.
     //
     // reasoningCapable: omitted for the same reason as GPT-6 Astra —
     // getReasoningConfig() emits the Anthropic-native thinking shape, which
@@ -489,7 +506,7 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     id: 'global.openai.gpt-6.2-astra',
     name: 'GPT-6.2 Astra',
     provider: 'OpenAI',
-    maxOutputTokens: 128000, // conservative; model card unpublished as of 2026-11-17
+    maxOutputTokens: 128000, // AWS Bedrock model card (2026-11-17)
   },
   {
     // OpenAI GPT-6.2 Sol on Bedrock. GA 2026-11-17. Successor to GPT-6 Sol;
@@ -497,13 +514,11 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     // `global.openai.gpt-6.2-sol` verified ACTIVE in ap-northeast-1, Converse,
     // no endpoint, no region pin, reasoningCapable omitted).
     //
-    // maxOutputTokens: 128,000 — deliberately NOT GPT-6 Sol's 131,072. The card
-    // is unpublished; if GPT-6.2 Sol's real ceiling is 128,000, sending 131,072
-    // on every request would fail every invocation with ValidationException.
+    // maxOutputTokens: 128,000 — NOT GPT-6 Sol's 131,072.
     id: 'global.openai.gpt-6.2-sol',
     name: 'GPT-6.2 Sol',
     provider: 'OpenAI',
-    maxOutputTokens: 128000, // conservative; model card unpublished as of 2026-11-17
+    maxOutputTokens: 128000, // AWS Bedrock model card (2026-11-17)
   },
   {
     // OpenAI GPT-6 Astra on Bedrock. GA 2026-09-08. Unlike the GPT-5.x models

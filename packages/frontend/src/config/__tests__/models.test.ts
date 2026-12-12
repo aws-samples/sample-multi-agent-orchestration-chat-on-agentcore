@@ -43,6 +43,7 @@ describe('AVAILABLE_MODELS fallback (derived from @moca/core BEDROCK_MODEL_DEFIN
   });
 
   it.each([
+    ['global.openai.gpt-6.3-astra', 'GPT-6.3 Astra'],
     ['global.openai.gpt-6.2-astra', 'GPT-6.2 Astra'],
     ['global.openai.gpt-6.2-sol', 'GPT-6.2 Sol'],
   ])('includes %s as %s from OpenAI', (id, name) => {

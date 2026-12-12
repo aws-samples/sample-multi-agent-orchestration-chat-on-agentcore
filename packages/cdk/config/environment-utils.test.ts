@@ -150,6 +150,33 @@ describe('GPT-6 Sol / Luna default model configuration', () => {
   });
 });
 
+describe('GPT-6.3 Astra default model configuration', () => {
+  // GA 2026-12-11. Converse on bedrock-runtime via Global CRIS (profile ACTIVE
+  // in ap-northeast-1) — no `endpoint`, no `region` pin.
+  const GPT_6_3_ASTRA = [
+    { id: 'global.openai.gpt-6.3-astra', name: 'GPT-6.3 Astra', provider: 'OpenAI' },
+  ];
+
+  it('registers GPT-6.3 Astra directly above GPT-6.2 Astra', () => {
+    const { bedrockModels } = getEnvironmentConfig('default');
+    const astra62 = bedrockModels.findIndex((m) => m.id === 'global.openai.gpt-6.2-astra');
+    expect(astra62).toBeGreaterThanOrEqual(1);
+    expect(bedrockModels.slice(astra62 - 1, astra62)).toEqual(GPT_6_3_ASTRA);
+  });
+
+  it('does not pull the Mantle or bedrock-openai IAM statements', () => {
+    expect(hasMantleModel(GPT_6_3_ASTRA)).toBe(false);
+    expect(hasBedrockOpenAiModel(GPT_6_3_ASTRA)).toBe(false);
+  });
+
+  it('derives an inference-profile ARN (deploy region) plus a foundation-model ARN', () => {
+    expect(deriveBedrockIamResources(GPT_6_3_ASTRA, REGION, ACCOUNT)).toEqual([
+      `arn:aws:bedrock:${REGION}:${ACCOUNT}:inference-profile/global.openai.gpt-6.3-astra`,
+      'arn:aws:bedrock:*::foundation-model/openai.gpt-6.3-astra*',
+    ]);
+  });
+});
+
 describe('GPT-6.2 Astra / GPT-6.2 Sol default model configuration', () => {
   // GA 2026-11-17. Converse on bedrock-runtime via Global CRIS (profiles ACTIVE
   // in ap-northeast-1) — no `endpoint`, no `region` pin.

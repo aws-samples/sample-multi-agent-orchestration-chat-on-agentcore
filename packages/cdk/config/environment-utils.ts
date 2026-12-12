@@ -199,6 +199,13 @@ const DEFAULT_CONFIG = {
       provider: 'Qwen',
     },
     {
+      // OpenAI GPT-6.3 Astra (GA 2026-12-11). Same Converse path and IAM shape
+      // as GPT-6.2 Astra below (Global CRIS verified ACTIVE in ap-northeast-1).
+      id: 'global.openai.gpt-6.3-astra',
+      name: 'GPT-6.3 Astra',
+      provider: 'OpenAI',
+    },
+    {
       // OpenAI GPT-6.2 Astra (GA 2026-11-17). Converse on bedrock-runtime like
       // GPT-6 Astra — no `endpoint`, no CallWithBearerToken grant. Global CRIS
       // id (verified ACTIVE in ap-northeast-1) → deriveBedrockIamResources()
