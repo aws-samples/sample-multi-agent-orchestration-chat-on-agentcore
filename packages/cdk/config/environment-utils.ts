@@ -179,7 +179,7 @@ const DEFAULT_CONFIG = {
       // No data retention prerequisite (unlike Opus 5.6 and Fable models).
       // `in.anthropic.claude-sonnet-5-6` exists but is not registered here
       // because the `in.` prefix is not covered by INFERENCE_PROFILE_STRIP;
-      // India data-residency users must fix both regexes (follow-up #239).
+      // India data-residency users must fix both regexes (follow-up).
       id: 'global.anthropic.claude-sonnet-5-6',
       name: 'Claude Sonnet 5.6',
       provider: 'Anthropic',

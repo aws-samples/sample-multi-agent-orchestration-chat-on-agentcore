@@ -213,7 +213,7 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     // no thinking field (model runs at default medium effort); no offThinkingMode.
     // Effort levels: low / medium / high / xhigh / max. Moca's selectable
     // REASONING_DEPTHS are off/low/high/max; medium and xhigh remain inaccessible
-    // from the UI (same gap as Opus 5.5 — follow-up #239).
+    // from the UI (same gap as Opus 5.5; follow-up).
     //
     // Thinking blocks are prefix-bound to the model + conversation prefix
     // (system prompt + tools + earlier messages). Moca's system prompt changes
@@ -401,7 +401,7 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     // US Geo profiles; also India Geo (in.anthropic.claude-sonnet-5-6) — but the
     // `in.` prefix is NOT covered by PROFILE_PREFIX / INFERENCE_PROFILE_STRIP
     // regexes; register global. only. India data-residency users must fix both
-    // regexes and add `in.` to environments.ts overrides (follow-up #239).
+    // regexes and add `in.` to environments.ts overrides (follow-up).
     //
     // No data retention prerequisite (unlike Opus 5.6 and the Fable models).
     //
@@ -411,7 +411,7 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     // offThinkingMode.
     // Effort levels: low / medium / high / xhigh / max. Moca's selectable
     // REASONING_DEPTHS are off/low/high/max; medium and xhigh remain
-    // inaccessible from the UI (same gap as Opus 5.6 — follow-up #239).
+    // inaccessible from the UI (same gap as Opus 5.6; follow-up).
     //
     // ⚠️ Open: confirm Bedrock accepts effort:'max' for Sonnet 5.6 on live
     // hardware (Sonnet 5.5 accepts it; older Sonnets do not). If rejected, add

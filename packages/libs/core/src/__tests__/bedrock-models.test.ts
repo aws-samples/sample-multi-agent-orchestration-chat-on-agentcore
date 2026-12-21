@@ -271,24 +271,23 @@ describe('Claude Opus 5.6', () => {
       stripPriorReasoning: true,
     });
     // No offThinkingMode — thinking cannot be disabled at all.
-    expect((BEDROCK_MODEL_DEFINITIONS[i55 + 1] as BedrockModelDefinition).offThinkingMode).toBeUndefined();
+    expect(
+      (BEDROCK_MODEL_DEFINITIONS[i55 + 1] as BedrockModelDefinition).offThinkingMode
+    ).toBeUndefined();
   });
 
-  it.each(['', 'global.', 'us.'])(
-    'resolves metadata for the %s profile prefix',
-    (prefix) => {
-      const modelId = `${prefix}anthropic.claude-opus-5-6`;
-      expect(isReasoningCapable(modelId)).toBe(true);
-      expect(isReasoningAlwaysOn(modelId)).toBe(true);
-      expect(getMaxOutputTokens(modelId)).toBe(128000);
-      expect(getModelRegion(modelId)).toBeUndefined();
-      expect(getBedrockEndpoint(modelId)).toBeUndefined();
-      expect(getMaxReasoningDepth(modelId)).toBe('max');
-      expect(getOffThinkingMode(modelId)).toBeUndefined();
-      expect(shouldStripPriorReasoning(modelId)).toBe(true);
-      expect(supportsToolResultImages(modelId)).toBe(true);
-    }
-  );
+  it.each(['', 'global.', 'us.'])('resolves metadata for the %s profile prefix', (prefix) => {
+    const modelId = `${prefix}anthropic.claude-opus-5-6`;
+    expect(isReasoningCapable(modelId)).toBe(true);
+    expect(isReasoningAlwaysOn(modelId)).toBe(true);
+    expect(getMaxOutputTokens(modelId)).toBe(128000);
+    expect(getModelRegion(modelId)).toBeUndefined();
+    expect(getBedrockEndpoint(modelId)).toBeUndefined();
+    expect(getMaxReasoningDepth(modelId)).toBe('max');
+    expect(getOffThinkingMode(modelId)).toBeUndefined();
+    expect(shouldStripPriorReasoning(modelId)).toBe(true);
+    expect(supportsToolResultImages(modelId)).toBe(true);
+  });
 
   it('sends no thinking field for depth off (always on — model uses default medium)', () => {
     expect(getReasoningConfig(ID, 'off')).toBeUndefined();
@@ -329,26 +328,25 @@ describe('Claude Sonnet 5.6', () => {
       stripPriorReasoning: true,
     });
     // No offThinkingMode — unlike Sonnet 5.5 (between_tools), 5.6 has no disable path.
-    expect((BEDROCK_MODEL_DEFINITIONS[i55 + 1] as BedrockModelDefinition).offThinkingMode).toBeUndefined();
+    expect(
+      (BEDROCK_MODEL_DEFINITIONS[i55 + 1] as BedrockModelDefinition).offThinkingMode
+    ).toBeUndefined();
     expect(BEDROCK_MODEL_DEFINITIONS[i55 + 2].id).toBe('global.anthropic.claude-sonnet-5');
   });
 
-  it.each(['', 'global.', 'us.'])(
-    'resolves metadata for the %s profile prefix',
-    (prefix) => {
-      const modelId = `${prefix}anthropic.claude-sonnet-5-6`;
-      expect(isReasoningCapable(modelId)).toBe(true);
-      expect(isReasoningAlwaysOn(modelId)).toBe(true);
-      expect(getMaxOutputTokens(modelId)).toBe(128000);
-      expect(getModelRegion(modelId)).toBeUndefined();
-      expect(getBedrockEndpoint(modelId)).toBeUndefined();
-      // No reasoningMaxEffort cap — model card lists max (unverified live; see PR).
-      expect(getMaxReasoningDepth(modelId)).toBe('max');
-      expect(getOffThinkingMode(modelId)).toBeUndefined();
-      expect(shouldStripPriorReasoning(modelId)).toBe(true);
-      expect(supportsToolResultImages(modelId)).toBe(true);
-    }
-  );
+  it.each(['', 'global.', 'us.'])('resolves metadata for the %s profile prefix', (prefix) => {
+    const modelId = `${prefix}anthropic.claude-sonnet-5-6`;
+    expect(isReasoningCapable(modelId)).toBe(true);
+    expect(isReasoningAlwaysOn(modelId)).toBe(true);
+    expect(getMaxOutputTokens(modelId)).toBe(128000);
+    expect(getModelRegion(modelId)).toBeUndefined();
+    expect(getBedrockEndpoint(modelId)).toBeUndefined();
+    // No reasoningMaxEffort cap — model card lists max (unverified live; see PR).
+    expect(getMaxReasoningDepth(modelId)).toBe('max');
+    expect(getOffThinkingMode(modelId)).toBeUndefined();
+    expect(shouldStripPriorReasoning(modelId)).toBe(true);
+    expect(supportsToolResultImages(modelId)).toBe(true);
+  });
 
   it('sends no thinking field for depth off (always on — model uses default medium)', () => {
     expect(getReasoningConfig(ID, 'off')).toBeUndefined();
