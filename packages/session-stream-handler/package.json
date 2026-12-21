@@ -28,7 +28,7 @@
     "pino": "^10.4.0"
   },
   "devDependencies": {
-    "@types/aws-lambda": "^8.10.164",
+    "@types/aws-lambda": "^8.10.165",
     "pino-pretty": "^13.2.0"
   },
   "engines": {
