@@ -18,8 +18,8 @@
     "test:coverage": "NODE_OPTIONS='--experimental-vm-modules --no-warnings' jest --coverage"
   },
   "dependencies": {
-    "@json-render/core": "^0.23.2",
-    "@json-render/react": "^0.23.2",
+    "@json-render/core": "^0.24.0",
+    "@json-render/react": "^0.24.0",
     "zod": "^4.2.1"
   },
   "devDependencies": {}
