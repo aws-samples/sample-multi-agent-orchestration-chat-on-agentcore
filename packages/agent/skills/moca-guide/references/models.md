@@ -12,10 +12,12 @@ when unsure. The available catalog (deployment-dependent):
 |---|---|---|
 | Claude Opus 5 (default) | Anthropic | yes (up to `max`) |
 | Claude Opus 5.5 | Anthropic | yes (up to `max`; thinking **always on** — `off` = model default `medium`, not suppressed) |
+| Claude Opus 5.6 | Anthropic | yes (up to `max`; thinking **always on** — `off` = model default `medium`, not suppressed; needs data-retention mode `aws_review` in-region) |
 | Claude Opus 4.8, 4.7, 4.6 | Anthropic | yes (up to `max`) |
 | Claude Fable 5.2 | Anthropic | yes (up to `max`; thinking **always on** — `off` = model default `high`, not suppressed; needs data-retention mode `aws_review` in-region) |
 | Claude Fable 5.1, Fable 5 | Anthropic | yes (up to `max`; needs data-retention mode in-region) |
 | Claude Sonnet 5.5 | Anthropic | yes (up to `max`; thinking on by default — `off` = `between_tools`: no up-front thinking, short notes between tool calls only) |
+| Claude Sonnet 5.6 | Anthropic | yes (up to `max`; thinking **always on** — `off` = model default `medium`, not suppressed) |
 | Claude Sonnet 5, Sonnet 4.6 | Anthropic | yes (capped at `high`) |
 | Claude Haiku 5.5 | Anthropic | yes (up to `max`; thinking on by default — `off` = thinking disabled) |
 | Nova Lite 2 | Amazon | no |
@@ -37,6 +39,17 @@ data-retention, consent, and access prerequisites. These prerequisites remain
 unverified; an ACTIVE profile alone does not confirm invocation access.
 Source: [AWS model card](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-5.html).
 
+Opus 5.6 is opt-in and requires Bedrock Data Retention mode **`aws_review`** in the
+deployment region (same as Fable 5.1 / 5.2 — a Covered Model). Without it every
+request fails. Confirm the global inference profile is ACTIVE and `aws_review` is
+enabled before use.
+Source: [AWS model card](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-6.html).
+
+Sonnet 5.6 is opt-in with no data-retention prerequisite (unlike Opus 5.6). It is
+the first Sonnet with thinking **always on** (no `between_tools` fallback unlike
+Sonnet 5.5). Confirm the global inference profile is ACTIVE before use.
+Source: [AWS model card](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-6.html).
+
 ## Reasoning depth (extended thinking)
 
 Depth is one of `off`, `low`, `high`, `max`, and only applies to
@@ -49,6 +62,8 @@ latency and cost.
   (Fable 5.2: default `high`).
   The selector labels this **Model default (always on)**, not **Off**.
   `medium` and `xhigh` are not separately selectable.
+  Opus 5.6 and Sonnet 5.6 behave the same way: thinking always on, `off` = model
+  default `medium`, selector labels this **Model default (always on)**.
   For Sonnet 5.5, `off` sends `between_tools` (thinking cannot be disabled): no
   up-front thinking, only short progress notes between tool calls. The selector
   labels this **Minimal (between tools only)**.
