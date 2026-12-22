@@ -5,6 +5,7 @@
  * prompt / tools / earlier messages changed returns a 400. The hook must drop
  * reasoning from completed prior turns before each invocation, only for models
  * flagged `stripPriorReasoning`, and never empty an assistant message.
+ * A reasoning-only reply is replaced with a placeholder, not replayed.
  */
 
 import { describe, it, expect } from '@jest/globals';
@@ -20,6 +21,7 @@ import {
 import {
   ReasoningHistoryStripHook,
   stripReasoningBlocks,
+  REASONING_ONLY_PLACEHOLDER,
 } from '../reasoning-history-strip-hook.js';
 
 type Handler = (event: HookableEvent) => void;
@@ -71,6 +73,8 @@ describe('ReasoningHistoryStripHook', () => {
     'global.anthropic.claude-haiku-5-5',
     'jp.anthropic.claude-haiku-5-5',
     'global.anthropic.claude-fable-5-2',
+    'global.anthropic.claude-opus-5-6',
+    'global.anthropic.claude-sonnet-5-6',
   ])('strips prior-turn reasoning for %s', (modelId) => {
     const handler = register(new ReasoningHistoryStripHook(modelId));
     expect(handler).toBeDefined();
@@ -93,15 +97,21 @@ describe('ReasoningHistoryStripHook', () => {
     expect(register(new ReasoningHistoryStripHook(modelId))).toBeUndefined();
   });
 
-  it('never leaves an assistant message with empty content', () => {
+  it('replaces a reasoning-only reply with a placeholder instead of replaying it', () => {
+    // Opus 5.6 can end a turn (e.g. after generate_ui) with a thinking-only
+    // message; replaying that block on the next turn is rejected by Bedrock.
     const messages = [
+      new Message({ role: 'user', content: [new TextBlock('build it')] }),
       new Message({
         role: 'assistant',
         content: [new ReasoningBlock({ text: 'only', signature: 's' })],
       }),
     ];
-    expect(stripReasoningBlocks(messages)).toBe(0);
-    expect(messages[0].content).toHaveLength(1);
+    expect(stripReasoningBlocks(messages)).toBe(1);
+    expect(messages).toHaveLength(2);
+    expect(messages[1].content).toHaveLength(1);
+    expect(messages[1].content[0]).toBeInstanceOf(TextBlock);
+    expect((messages[1].content[0] as TextBlock).text).toBe(REASONING_ONLY_PLACEHOLDER);
   });
 
   it('ignores user messages and returns the removed count', () => {

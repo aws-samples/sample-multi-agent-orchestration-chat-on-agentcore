@@ -1,4 +1,4 @@
-import { BedrockModel, type JSONValue, type Model } from '@strands-agents/sdk';
+import type { JSONValue, Model } from '@strands-agents/sdk';
 import {
   getMaxOutputTokens,
   getModelRegion,
@@ -9,6 +9,7 @@ import type { ReasoningDepth, ReasoningRequestConfig } from '@moca/core';
 import { config } from './index.js';
 import { logger } from '../libs/logger/index.js';
 import { createBedrockOpenAiModel } from './bedrock-openai-model.js';
+import { SignatureAccumulatingBedrockModel } from './signature-accumulating-bedrock-model.js';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -104,7 +105,7 @@ export function createBedrockModel(options?: BedrockModelOptions): Model {
     'Creating BedrockModel:'
   );
 
-  return new BedrockModel({
+  return new SignatureAccumulatingBedrockModel({
     region,
     modelId,
     // Prefer an explicit override; fall back to the per-model limit from @moca/core.
