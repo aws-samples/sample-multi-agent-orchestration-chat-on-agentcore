@@ -34,9 +34,9 @@ import { BeforeInvocationEvent, TextBlock } from '@strands-agents/sdk';
 import type { Plugin, LocalAgent, Message } from '@strands-agents/sdk';
 import { shouldStripPriorReasoning } from '@moca/core';
 import { logger } from '../../libs/logger/index.js';
+import { REASONING_ONLY_PLACEHOLDER } from '../../config/signature-accumulating-bedrock-model.js';
 
-/** Stands in for a prior reply that contained only (now stripped) reasoning. */
-export const REASONING_ONLY_PLACEHOLDER = '[reasoning omitted]';
+export { REASONING_ONLY_PLACEHOLDER } from '../../config/signature-accumulating-bedrock-model.js';
 
 export function stripReasoningBlocks(messages: Message[]): number {
   let removed = 0;
