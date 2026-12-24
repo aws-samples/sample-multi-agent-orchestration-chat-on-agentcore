@@ -197,6 +197,44 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     reasoningAlwaysOn: true,
   },
   {
+    // GA on Bedrock 2026-12-21. 1M context window, 128k max output. Global and
+    // US Geo profiles only (no In-Region profile; no JP/APAC Geo — Tokyo via
+    // Global). Standard bedrock-runtime Converse/ConverseStream path, no
+    // endpoint override.
+    //
+    // ⚠️ Data retention: Covered Model — requires Bedrock Data Retention mode
+    // `aws_review` in the invocation region before invoking. Without it every
+    // request fails with:
+    //   ValidationException: data retention mode 'default' is not available for this model
+    // This is an account/region-level Bedrock setting, not a per-request field.
+    // See README and packages/cdk/config/environment-utils.ts for setup steps.
+    //
+    // Adaptive thinking is always on and cannot be disabled. Depth `off` sends
+    // no thinking field (model runs at default medium effort); no offThinkingMode.
+    // Effort levels: low / medium / high / xhigh / max. Moca's selectable
+    // REASONING_DEPTHS are off/low/high/max; medium and xhigh remain inaccessible
+    // from the UI (same gap as Opus 5.5; follow-up).
+    //
+    // Thinking blocks are prefix-bound to the model + conversation prefix
+    // (system prompt + tools + earlier messages). Moca's system prompt changes
+    // every request (<current_time> + memories), so prior reasoning blocks must
+    // be dropped before each invocation (stripPriorReasoning).
+    //
+    // Sampling: temperature must be 1.0 or top_p 0.99 or both unset; top_k
+    // unsupported. Do NOT add to VISION_MODELS (image-to-text uses temp 0.1).
+    // tool_choice: auto/none only (any/tool rejected).
+    //
+    // `in.` India Geo profile exists on Sonnet 5.6 but NOT on Opus 5.6.
+    // Source: AWS Bedrock model card (2026-12-21).
+    id: 'global.anthropic.claude-opus-5-6',
+    name: 'Claude Opus 5.6',
+    provider: 'Anthropic',
+    maxOutputTokens: 128000,
+    reasoningCapable: true,
+    reasoningAlwaysOn: true,
+    stripPriorReasoning: true,
+  },
+  {
     // No account-level prerequisite (unlike Fable 5's data retention
     // requirement), so it works out of the box in every region.
     id: 'global.anthropic.claude-opus-4-8',
@@ -356,6 +394,39 @@ export const BEDROCK_MODEL_DEFINITIONS = [
     reasoningCapable: true,
     reasoningAlwaysOn: true,
     offThinkingMode: 'between_tools',
+    stripPriorReasoning: true,
+  },
+  {
+    // GA on Bedrock 2026-12-21. 1M context window, 128k max output. Global and
+    // US Geo profiles; also India Geo (in.anthropic.claude-sonnet-5-6) — but the
+    // `in.` prefix is NOT covered by PROFILE_PREFIX / INFERENCE_PROFILE_STRIP
+    // regexes; register global. only. India data-residency users must fix both
+    // regexes and add `in.` to environments.ts overrides (follow-up).
+    //
+    // No data retention prerequisite (unlike Opus 5.6 and the Fable models).
+    //
+    // Adaptive thinking is always on and cannot be disabled (first Sonnet with
+    // this behavior; Sonnet 5.5 supported between_tools for depth off). Depth
+    // `off` sends no thinking field (model runs at default medium effort); no
+    // offThinkingMode.
+    // Effort levels: low / medium / high / xhigh / max. Moca's selectable
+    // REASONING_DEPTHS are off/low/high/max; medium and xhigh remain
+    // inaccessible from the UI (same gap as Opus 5.6; follow-up).
+    //
+    // ⚠️ Open: confirm Bedrock accepts effort:'max' for Sonnet 5.6 on live
+    // hardware (Sonnet 5.5 accepts it; older Sonnets do not). If rejected, add
+    // reasoningMaxEffort:'high'. See PR description.
+    //
+    // Thinking blocks are prefix-bound: same as Opus 5.6 — stripPriorReasoning.
+    // Sampling / tool_choice: same constraints as Opus 5.6. Do not add to
+    // VISION_MODELS.
+    // Source: AWS Bedrock model card (2026-12-21).
+    id: 'global.anthropic.claude-sonnet-5-6',
+    name: 'Claude Sonnet 5.6',
+    provider: 'Anthropic',
+    maxOutputTokens: 128000,
+    reasoningCapable: true,
+    reasoningAlwaysOn: true,
     stripPriorReasoning: true,
   },
   {

@@ -22,15 +22,21 @@
  * current tool loop are appended afterwards and are sent back unchanged, as
  * the API requires for multi-step tool use.
  *
- * Only reasoning blocks are removed, and only when other content remains, so an
- * assistant message is never left with empty `content`. The hook is a no-op for
- * models without `stripPriorReasoning` in the @moca/core registry.
+ * A prior assistant message holding nothing but reasoning (e.g. Opus 5.6
+ * ending a turn after generate_ui with a thinking-only reply) cannot simply be
+ * skipped: replaying that block after the prefix changed is rejected just the
+ * same. Its reasoning is replaced with a placeholder text block instead, which
+ * keeps `content` non-empty and the user/assistant alternation intact. The hook
+ * is a no-op for models without `stripPriorReasoning` in the @moca/core registry.
  */
 
-import { BeforeInvocationEvent } from '@strands-agents/sdk';
+import { BeforeInvocationEvent, TextBlock } from '@strands-agents/sdk';
 import type { Plugin, LocalAgent, Message } from '@strands-agents/sdk';
 import { shouldStripPriorReasoning } from '@moca/core';
 import { logger } from '../../libs/logger/index.js';
+import { REASONING_ONLY_PLACEHOLDER } from '../../config/signature-accumulating-bedrock-model.js';
+
+export { REASONING_ONLY_PLACEHOLDER } from '../../config/signature-accumulating-bedrock-model.js';
 
 export function stripReasoningBlocks(messages: Message[]): number {
   let removed = 0;
@@ -39,7 +45,12 @@ export function stripReasoningBlocks(messages: Message[]): number {
       continue;
     }
     const content = message.content;
+    if (!content.some((block) => block.type === 'reasoningBlock')) {
+      continue;
+    }
     if (!content.some((block) => block.type !== 'reasoningBlock')) {
+      removed += content.length;
+      content.splice(0, content.length, new TextBlock(REASONING_ONLY_PLACEHOLDER));
       continue;
     }
     for (let i = content.length - 1; i >= 0; i--) {

@@ -22,11 +22,11 @@ import {
 describe('Claude Sonnet 5.5', () => {
   const ID = 'global.anthropic.claude-sonnet-5-5';
 
-  it('is registered directly above Sonnet 5 without changing the default', () => {
+  it('is registered directly above Sonnet 5.6 without changing the default', () => {
     expect(BEDROCK_MODEL_DEFINITIONS[0].id).toBe('global.anthropic.claude-opus-5');
     const i = BEDROCK_MODEL_DEFINITIONS.findIndex((m) => m.id === ID);
     expect(i).toBeGreaterThan(0);
-    expect(BEDROCK_MODEL_DEFINITIONS[i + 1].id).toBe('global.anthropic.claude-sonnet-5');
+    expect(BEDROCK_MODEL_DEFINITIONS[i + 1].id).toBe('global.anthropic.claude-sonnet-5-6');
     expect(BEDROCK_MODEL_DEFINITIONS[i]).toMatchObject({
       name: 'Claude Sonnet 5.5',
       provider: 'Anthropic',
@@ -62,9 +62,13 @@ describe('Claude Sonnet 5.5', () => {
   });
 
   it('leaves off unchanged for every model without offThinkingMode', () => {
-    // Fable 5.2 strips prior reasoning without an offThinkingMode (it sends no
-    // thinking field for `off`), so it is the one exception to the pairing.
-    const STRIP_WITHOUT_OFF_MODE = new Set(['global.anthropic.claude-fable-5-2']);
+    // Models with stripPriorReasoning but no offThinkingMode: Fable 5.2, Opus 5.6,
+    // Sonnet 5.6. All others with neither flag return false (not in the set).
+    const STRIP_WITHOUT_OFF_MODE = new Set([
+      'global.anthropic.claude-fable-5-2',
+      'global.anthropic.claude-opus-5-6',
+      'global.anthropic.claude-sonnet-5-6',
+    ]);
     for (const m of BEDROCK_MODEL_DEFINITIONS) {
       if (m.offThinkingMode) continue;
       expect(getReasoningConfig(m.id, 'off')).toBeUndefined();
@@ -246,6 +250,130 @@ describe('Claude Opus 5.5', () => {
       expect(getReasoningConfig(modelId, storedOff)).toBeUndefined();
     }
   );
+});
+
+describe('Claude Opus 5.6', () => {
+  const ID = 'global.anthropic.claude-opus-5-6';
+
+  it('is registered immediately after Opus 5.5 without changing the default', () => {
+    expect(BEDROCK_MODEL_DEFINITIONS[0].id).toBe('global.anthropic.claude-opus-5');
+    const i55 = BEDROCK_MODEL_DEFINITIONS.findIndex(
+      (m) => m.id === 'global.anthropic.claude-opus-5-5'
+    );
+    expect(i55).toBeGreaterThan(0);
+    expect(BEDROCK_MODEL_DEFINITIONS[i55 + 1]).toMatchObject({
+      id: ID,
+      name: 'Claude Opus 5.6',
+      provider: 'Anthropic',
+      maxOutputTokens: 128000,
+      reasoningCapable: true,
+      reasoningAlwaysOn: true,
+      stripPriorReasoning: true,
+    });
+    // No offThinkingMode — thinking cannot be disabled at all.
+    expect(
+      (BEDROCK_MODEL_DEFINITIONS[i55 + 1] as BedrockModelDefinition).offThinkingMode
+    ).toBeUndefined();
+  });
+
+  it.each(['', 'global.', 'us.'])('resolves metadata for the %s profile prefix', (prefix) => {
+    const modelId = `${prefix}anthropic.claude-opus-5-6`;
+    expect(isReasoningCapable(modelId)).toBe(true);
+    expect(isReasoningAlwaysOn(modelId)).toBe(true);
+    expect(getMaxOutputTokens(modelId)).toBe(128000);
+    expect(getModelRegion(modelId)).toBeUndefined();
+    expect(getBedrockEndpoint(modelId)).toBeUndefined();
+    expect(getMaxReasoningDepth(modelId)).toBe('max');
+    expect(getOffThinkingMode(modelId)).toBeUndefined();
+    expect(shouldStripPriorReasoning(modelId)).toBe(true);
+    expect(supportsToolResultImages(modelId)).toBe(true);
+  });
+
+  it('sends no thinking field for depth off (always on — model uses default medium)', () => {
+    expect(getReasoningConfig(ID, 'off')).toBeUndefined();
+  });
+
+  it('sends adaptive + summarized for low/high/max without clamping (Opus-tier)', () => {
+    for (const effort of ['low', 'high', 'max'] as const) {
+      expect(getReasoningConfig(ID, effort)).toEqual({
+        thinking: { type: 'adaptive', display: 'summarized' },
+        output_config: { effort },
+      });
+    }
+  });
+
+  it('leaves unset/unknown depths at undefined (no verbatim send to Bedrock)', () => {
+    expect(getReasoningConfig(ID, undefined)).toBeUndefined();
+    expect(getReasoningConfig(ID, 'medium' as ReasoningDepth)).toBeUndefined();
+    expect(getReasoningConfig(ID, 'xhigh' as ReasoningDepth)).toBeUndefined();
+  });
+});
+
+describe('Claude Sonnet 5.6', () => {
+  const ID = 'global.anthropic.claude-sonnet-5-6';
+
+  it('is registered immediately after Sonnet 5.5 without changing the default', () => {
+    expect(BEDROCK_MODEL_DEFINITIONS[0].id).toBe('global.anthropic.claude-opus-5');
+    const i55 = BEDROCK_MODEL_DEFINITIONS.findIndex(
+      (m) => m.id === 'global.anthropic.claude-sonnet-5-5'
+    );
+    expect(i55).toBeGreaterThan(0);
+    expect(BEDROCK_MODEL_DEFINITIONS[i55 + 1]).toMatchObject({
+      id: ID,
+      name: 'Claude Sonnet 5.6',
+      provider: 'Anthropic',
+      maxOutputTokens: 128000,
+      reasoningCapable: true,
+      reasoningAlwaysOn: true,
+      stripPriorReasoning: true,
+    });
+    // No offThinkingMode — unlike Sonnet 5.5 (between_tools), 5.6 has no disable path.
+    expect(
+      (BEDROCK_MODEL_DEFINITIONS[i55 + 1] as BedrockModelDefinition).offThinkingMode
+    ).toBeUndefined();
+    expect(BEDROCK_MODEL_DEFINITIONS[i55 + 2].id).toBe('global.anthropic.claude-sonnet-5');
+  });
+
+  it.each(['', 'global.', 'us.'])('resolves metadata for the %s profile prefix', (prefix) => {
+    const modelId = `${prefix}anthropic.claude-sonnet-5-6`;
+    expect(isReasoningCapable(modelId)).toBe(true);
+    expect(isReasoningAlwaysOn(modelId)).toBe(true);
+    expect(getMaxOutputTokens(modelId)).toBe(128000);
+    expect(getModelRegion(modelId)).toBeUndefined();
+    expect(getBedrockEndpoint(modelId)).toBeUndefined();
+    // No reasoningMaxEffort cap — model card lists max (unverified live; see PR).
+    expect(getMaxReasoningDepth(modelId)).toBe('max');
+    expect(getOffThinkingMode(modelId)).toBeUndefined();
+    expect(shouldStripPriorReasoning(modelId)).toBe(true);
+    expect(supportsToolResultImages(modelId)).toBe(true);
+  });
+
+  it('sends no thinking field for depth off (always on — model uses default medium)', () => {
+    expect(getReasoningConfig(ID, 'off')).toBeUndefined();
+  });
+
+  it('sends adaptive + summarized for low/high/max (no reasoningMaxEffort cap)', () => {
+    for (const effort of ['low', 'high', 'max'] as const) {
+      expect(getReasoningConfig(ID, effort)).toEqual({
+        thinking: { type: 'adaptive', display: 'summarized' },
+        output_config: { effort },
+      });
+    }
+  });
+
+  it('differs from Sonnet 5.5: no offThinkingMode, no between_tools fallback', () => {
+    // Sonnet 5.5 maps depth off to between_tools; Sonnet 5.6 has no disable path.
+    expect(getReasoningConfig('global.anthropic.claude-sonnet-5-5', 'off')).toStrictEqual({
+      thinking: { type: 'between_tools' },
+    });
+    expect(getReasoningConfig(ID, 'off')).toBeUndefined();
+  });
+
+  it('leaves unset/unknown depths at undefined (no verbatim send to Bedrock)', () => {
+    expect(getReasoningConfig(ID, undefined)).toBeUndefined();
+    expect(getReasoningConfig(ID, 'medium' as ReasoningDepth)).toBeUndefined();
+    expect(getReasoningConfig(ID, 'xhigh' as ReasoningDepth)).toBeUndefined();
+  });
 });
 
 describe('Amazon Ergo 1.0', () => {

@@ -103,6 +103,17 @@ const DEFAULT_CONFIG = {
       provider: 'Anthropic',
     },
     {
+      // GA 2026-12-21. Covered Model: requires Bedrock Data Retention mode
+      // `aws_review` in the deployment region before invoking. Without it every
+      // request fails. See bedrock-models.ts, README, and the README's data
+      // retention details section. No region pin in this OSS default (invoked in
+      // the deploy region); see the Fable 5.1 note below for how to pin one per
+      // environment if your deploy region cannot enable aws_review.
+      id: 'global.anthropic.claude-opus-5-6',
+      name: 'Claude Opus 5.6',
+      provider: 'Anthropic',
+    },
+    {
       id: 'global.anthropic.claude-opus-4-8',
       name: 'Claude Opus 4.8',
       provider: 'Anthropic',
@@ -160,6 +171,17 @@ const DEFAULT_CONFIG = {
       // registry note in packages/libs/core/src/bedrock-models.ts.
       id: 'global.anthropic.claude-sonnet-5-5',
       name: 'Claude Sonnet 5.5',
+      provider: 'Anthropic',
+    },
+    {
+      // GA 2026-12-21. Thinking always on (no between_tools fallback unlike
+      // Sonnet 5.5); `off` sends no thinking field (model default medium).
+      // No data retention prerequisite (unlike Opus 5.6 and Fable models).
+      // `in.anthropic.claude-sonnet-5-6` exists but is not registered here
+      // because the `in.` prefix is not covered by INFERENCE_PROFILE_STRIP;
+      // India data-residency users must fix both regexes (follow-up).
+      id: 'global.anthropic.claude-sonnet-5-6',
+      name: 'Claude Sonnet 5.6',
       provider: 'Anthropic',
     },
     {

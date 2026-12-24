@@ -29,8 +29,31 @@ describe('Opus 5.5 default model configuration', () => {
   });
 });
 
+describe('Opus 5.6 default model configuration', () => {
+  it('adds Opus 5.6 immediately after Opus 5.5 with no region pin', () => {
+    const { bedrockModels } = getEnvironmentConfig('default');
+    expect(bedrockModels[0].id).toBe('global.anthropic.claude-opus-5');
+    const i55 = bedrockModels.findIndex((m) => m.id === 'global.anthropic.claude-opus-5-5');
+    expect(i55).toBeGreaterThan(0);
+    expect(bedrockModels[i55 + 1]).toEqual({
+      id: 'global.anthropic.claude-opus-5-6',
+      name: 'Claude Opus 5.6',
+      provider: 'Anthropic',
+    });
+  });
+
+  it('grants the Opus 5.6 global inference profile ARN in the deploy region', () => {
+    const { bedrockModels } = getEnvironmentConfig('default');
+    const resources = JSON.stringify(deriveBedrockIamResources(bedrockModels, REGION, ACCOUNT));
+    expect(resources).toContain(
+      `arn:aws:bedrock:${REGION}:${ACCOUNT}:inference-profile/global.anthropic.claude-opus-5-6`
+    );
+    expect(resources).toContain('arn:aws:bedrock:*::foundation-model/anthropic.claude-opus-5-6*');
+  });
+});
+
 describe('Sonnet 5.5 default model configuration', () => {
-  it('adds Sonnet 5.5 directly above Sonnet 5 on the Converse path', () => {
+  it('adds Sonnet 5.5 directly above Sonnet 5.6 on the Converse path', () => {
     const { bedrockModels } = getEnvironmentConfig('default');
     expect(bedrockModels[0].id).toBe('global.anthropic.claude-opus-5');
     const i = bedrockModels.findIndex((m) => m.id === 'global.anthropic.claude-sonnet-5-5');
@@ -40,13 +63,37 @@ describe('Sonnet 5.5 default model configuration', () => {
       name: 'Claude Sonnet 5.5',
       provider: 'Anthropic',
     });
-    expect(bedrockModels[i + 1].id).toBe('global.anthropic.claude-sonnet-5');
+    expect(bedrockModels[i + 1].id).toBe('global.anthropic.claude-sonnet-5-6');
   });
 
   it('grants the Sonnet 5.5 global inference profile ARN', () => {
     const { bedrockModels } = getEnvironmentConfig('default');
     const resources = JSON.stringify(deriveBedrockIamResources(bedrockModels, REGION, ACCOUNT));
     expect(resources).toContain('inference-profile/global.anthropic.claude-sonnet-5-5');
+  });
+});
+
+describe('Sonnet 5.6 default model configuration', () => {
+  it('adds Sonnet 5.6 immediately after Sonnet 5.5 with no region pin, keeping Sonnet 5', () => {
+    const { bedrockModels } = getEnvironmentConfig('default');
+    expect(bedrockModels[0].id).toBe('global.anthropic.claude-opus-5');
+    const i55 = bedrockModels.findIndex((m) => m.id === 'global.anthropic.claude-sonnet-5-5');
+    expect(i55).toBeGreaterThan(0);
+    expect(bedrockModels[i55 + 1]).toEqual({
+      id: 'global.anthropic.claude-sonnet-5-6',
+      name: 'Claude Sonnet 5.6',
+      provider: 'Anthropic',
+    });
+    expect(bedrockModels[i55 + 2].id).toBe('global.anthropic.claude-sonnet-5');
+  });
+
+  it('grants the Sonnet 5.6 global inference profile ARN in the deploy region', () => {
+    const { bedrockModels } = getEnvironmentConfig('default');
+    const resources = JSON.stringify(deriveBedrockIamResources(bedrockModels, REGION, ACCOUNT));
+    expect(resources).toContain(
+      `arn:aws:bedrock:${REGION}:${ACCOUNT}:inference-profile/global.anthropic.claude-sonnet-5-6`
+    );
+    expect(resources).toContain('arn:aws:bedrock:*::foundation-model/anthropic.claude-sonnet-5-6*');
   });
 });
 

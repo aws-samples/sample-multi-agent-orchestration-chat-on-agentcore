@@ -28,8 +28,13 @@ class MockOpenAIModel {
   }
 }
 
+class MockTextBlock {
+  constructor(readonly text: string) {}
+}
+
 jest.unstable_mockModule('@strands-agents/sdk', () => ({
   BedrockModel: MockBedrockModel,
+  TextBlock: MockTextBlock,
 }));
 
 jest.unstable_mockModule('@strands-agents/sdk/models/openai', () => ({
